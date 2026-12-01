@@ -15,10 +15,12 @@ export function DeliveryScheduleField({ lead, onChange, allowMissing = false }: 
   const deliveryError = allowMissing && !date ? null : deliveryDateValidationMessage(lead)
   const settlementMonth = expectedSettlementMonthFor(lead)
   const schedule = deliveryScheduleFor(lead)
+  const source = date ? 'manual' : schedule ? 'raw' : null
   const required = !allowMissing && lead.status === '구매완료' && !schedule
   const { lumpSum, subscription } = rawDeliveryRequestDatesFor(lead)
   const sourceMonths = new Set([...lumpSum, ...subscription].map(value => value.slice(0, 7)))
   const helpId = `${id}-help`
+  const sourceId = `${id}-source`
   const invalidMessage = '배송예정일은 YYYY-MM 또는 YYYY-MM-DD로 입력해주세요.'
 
   useEffect(() => { textRef.current?.setCustomValidity(date && !isValidDeliverySchedule(date) ? invalidMessage : '') }, [date])
@@ -35,10 +37,10 @@ export function DeliveryScheduleField({ lead, onChange, allowMissing = false }: 
     : value.replaceAll('-', '.')
 
   return <div className="delivery-schedule-field">
-    <label htmlFor={id}>배송예정일 {required && <small className="delivery-required">필수 입력</small>}</label>
+    <label htmlFor={id}><span className="money-label"><span>배송예정일 {required && <small className="delivery-required">필수 입력</small>}</span>{source && <small id={sourceId} className={`amount-source ${source}`}>{source === 'manual' ? '수기 입력' : '전산 반영'}</small>}</span></label>
     <div className="delivery-date-control">
       <input ref={textRef} id={id} type="text" inputMode="numeric" autoComplete="off" spellCheck={false}
-        aria-label="배송예정일" aria-describedby={helpId} required={required}
+        aria-label="배송예정일" aria-describedby={source ? `${sourceId} ${helpId}` : helpId} required={required}
         aria-invalid={Boolean(deliveryError && date)} placeholder="YYYY-MM 또는 YYYY-MM-DD" maxLength={10}
         pattern="[0-9]{4}-[0-9]{2}(-[0-9]{2})?" value={date}
         onChange={event => {
