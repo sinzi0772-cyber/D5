@@ -843,8 +843,8 @@ export default function App() {
   return <div className="app-shell">
 
     <main>
-      <section className="content">
-        <div className="page-heading"><div>{isDemoMode&&<div className="demo-notice"><span>DEMO</span><strong>데모 모드</strong><p>표시된 고객은 예시 데이터이며 변경사항은 운영 DB에 저장되지 않습니다.</p></div>}<p className="eyebrow">PARTNER REFERRAL CRM</p><h1>{isPartnerPreview ? '연결 고객, 한눈에.' : '좋은 인연을, 놓치지 않도록.'}</h1><p>{isPartnerPreview ? '업체별 고객 진행 현황과 예상 정산을 확인하세요.' : '제휴업체 소개 고객의 접수부터 방문, 상담, 계약까지 한곳에서 관리하세요.'}</p></div><div className="heading-actions">{!isPartnerPreview && salesReviewReady && salesReviewCards.length > 0 ? <button type="button" className="btn sales-review-open" aria-haspopup="dialog" aria-expanded={salesReviewOpen} onClick={() => setSalesReviewOpen(true)}>판매경로 점검 {salesReviewCards.length}개</button> : null}{canViewPartnerAccounts && !isPartnerPreview ? <button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={partnerAccountsOpen} onClick={() => setPartnerAccountsOpen(true)}><Building2 size={16}/>업체 계정</button> : null}<button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={updateHistoryOpen} onClick={() => setUpdateHistoryOpen(true)}><Clock3 size={16}/>업데이트 내역</button><button type="button" className="btn guide-button" aria-haspopup="dialog" aria-expanded={settlementGuideOpen} onClick={()=>setSettlementGuideOpen(true)}><CircleHelp size={16}/>제휴·정산 안내</button>{canManageAll && !isPartnerPreview ? <button className="btn primary" onClick={() => { setActive(blankLead()); setCreating(true); setOpenMemoOnDrawer(false) }}><Plus size={18}/>신규 고객 등록</button> : null}{isFirebaseConfigured&&<button className="btn secondary" onClick={()=>auth&&signOut(auth)}><LogOut size={16}/>로그아웃</button>}</div></div>
+      <section className={"content" + (isPartnerPreview ? "" : " staff-dashboard")}>
+        <div className="page-heading"><div>{isDemoMode&&<div className="demo-notice"><span>DEMO</span><strong>데모 모드</strong><p>표시된 고객은 예시 데이터이며 변경사항은 운영 DB에 저장되지 않습니다.</p></div>}<p className="eyebrow">PARTNER REFERRAL CRM</p><h1>{isPartnerPreview ? '연결 고객, 한눈에.' : '제휴 고객 대시보드'}</h1><p>{isPartnerPreview ? '업체별 고객 진행 현황과 예상 정산을 확인하세요.' : '제휴업체 소개 고객의 접수부터 방문, 상담, 계약까지 한곳에서 관리하세요.'}</p></div><div className="heading-actions">{!isPartnerPreview && salesReviewReady && salesReviewCards.length > 0 ? <button type="button" className="btn sales-review-open" aria-haspopup="dialog" aria-expanded={salesReviewOpen} onClick={() => setSalesReviewOpen(true)}>판매경로 점검 {salesReviewCards.length}개</button> : null}{canViewPartnerAccounts && !isPartnerPreview ? <button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={partnerAccountsOpen} onClick={() => setPartnerAccountsOpen(true)}><Building2 size={16}/>업체 계정</button> : null}<button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={updateHistoryOpen} onClick={() => setUpdateHistoryOpen(true)}><Clock3 size={16}/>업데이트 내역</button><button type="button" className="btn guide-button" aria-haspopup="dialog" aria-expanded={settlementGuideOpen} onClick={()=>setSettlementGuideOpen(true)}><CircleHelp size={16}/>제휴·정산 안내</button>{canManageAll && !isPartnerPreview ? <button className="btn primary" onClick={() => { setActive(blankLead()); setCreating(true); setOpenMemoOnDrawer(false) }}><Plus size={18}/>신규 고객 등록</button> : null}{isFirebaseConfigured&&<button className="btn secondary" onClick={()=>auth&&signOut(auth)}><LogOut size={16}/>로그아웃</button>}</div></div>
 
         {dataError&&<div className="data-alert"><CircleHelp size={18}/><div><strong>데이터를 불러오지 못했습니다.</strong><span>{dataError}</span></div><button onClick={()=>window.location.reload()}>다시 시도</button></div>}
 
@@ -862,10 +862,9 @@ export default function App() {
           <p className="partner-preview-notice">직원용 업체 화면 미리보기입니다.</p>
           {partnerPreviewModel ? <PartnerPreview model={partnerPreviewModel}/> : null}
         </div> : <>
-        <details className="metrics-panel">
-          <summary className="metrics-toggle"><span className="metrics-toggle-mark" aria-hidden="true"/><strong>관리지표</strong><small>{formatMonth(intakeMonth)} · {partnerFilter === '전체 제휴업체' ? '전체 제휴업체' : partnerFilter} · 접수 {caseCount}건</small></summary>
+        <section className="metrics-panel" aria-label="운영 요약">
           <div className="metrics-panel-body">
-            <ExecutiveDashboard leads={leads} month={intakeMonth} partnerLabel={partnerFilter} onSelectLead={lead => { setActive(lead); setCreating(false); setOpenMemoOnDrawer(false) }} onSelectManager={openManagerView}/>
+            <ExecutiveDashboard leads={leads} month={intakeMonth} partnerLabel={partnerFilter} onSelectLead={lead => { setActive(lead); setCreating(false); setOpenMemoOnDrawer(false) }} onSelectManager={openManagerView}>
             {currentUser && <details className="usage-insight-details">
               <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>직원 접속 기록</strong><span>기간 누적 · 접속 사용자 {loginExperienceCount}명</span></summary>
               <section className="usage-insight">
@@ -883,8 +882,9 @@ export default function App() {
               </details>
               </section>
             </details>}
+            </ExecutiveDashboard>
           </div>
-        </details>
+        </section>
 
         <div className="panel customer-panel" ref={customerPanelRef}>
           <div className="panel-head"><div><div className="customer-panel-title"><h2 ref={customerHeadingRef} tabIndex={-1}>{selectedManager ? `${selectedManager} 담당 고객` : '고객 접수 현황'}</h2>{selectedManager && <button type="button" className="manager-view-reset" onClick={resetCustomerFilters}>전체 담당자 보기</button>}</div><span>{intakePeriodLabel} · {selectedManager ? `담당 접수 ${visibleRows.length}건 · 고객 ${visibleRows.length}명` : latestRegisteredAt ? `접수 ${caseCount}건 · 고객 ${caseCount}명` : '등록된 고객이 없습니다'}</span></div><div className="panel-search search"><Search size={17}/><input aria-label="고객 검색" placeholder="고객명 또는 휴대폰 뒷자리 검색" value={query} onChange={e => setQuery(e.target.value)}/>{query && <button type="button" aria-label="검색어 지우기" onClick={() => setQuery('')}><X size={15}/></button>}</div></div>

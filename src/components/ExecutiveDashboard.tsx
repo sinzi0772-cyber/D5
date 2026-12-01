@@ -30,7 +30,7 @@ const queueInfo: Record<Queue, { title: string; note: string }> = {
   closed: { title: `${consultationClosedLabel} 고객 확인`, note: `${consultationClosedLabel}는 구매 실패와 구분합니다.` },
 }
 
-export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, onSelectManager }: { leads: Lead[]; partnerLabel: string; month: string; onSelectLead: (lead: Lead) => void; onSelectManager: (name: string) => void }) {
+export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, onSelectManager, children }: { leads: Lead[]; partnerLabel: string; month: string; onSelectLead: (lead: Lead) => void; onSelectManager: (name: string) => void; children?: React.ReactNode }) {
   const today = koreanToday()
   const [queue, setQueue] = useState<Queue | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -50,27 +50,33 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
 
   return <section className="exec-dashboard" aria-label="제휴 운영 성과 요약">
     <header className="exec-heading">
-      <div><span className="exec-eyebrow">MONTHLY OVERVIEW</span><h2>월별 제휴 현황</h2></div>
-      <div className="exec-controls"><button type="button" className="exec-print" onClick={() => window.print()}><Printer size={16} aria-hidden="true"/>출력</button></div>
+      <div className="exec-heading-context">
+        <h2>운영 현황</h2>
+        <div className="exec-scope"><span>{partnerLabel} · {monthLabel(month)} 접수 기준</span><span>묶음 고객은 최초 접수월에 1건 집계</span></div>
+      </div>
+      <div className="exec-controls">
+        <div className="exec-status-note" aria-label="선택 접수월 종료 상태">
+          <button type="button" onClick={() => showQueue('closed')}>{consultationClosedLabel} <strong>{current.closed}건</strong><ArrowUpRight size={13} aria-hidden="true"/></button>
+          <button type="button" onClick={() => showQueue('canceled')}>취소 <strong>{current.canceled}건</strong><ArrowUpRight size={13} aria-hidden="true"/></button>
+        </div>
+        <button type="button" className="exec-print" onClick={() => window.print()}><Printer size={16} aria-hidden="true"/>출력</button>
+      </div>
     </header>
-    <div className="exec-scope"><span>{partnerLabel} · {monthLabel(month)} 접수 기준</span><span>연결 고객은 최초 접수월에 1건으로 집계</span></div>
-
-    <div className="exec-kpis">
-      <Kpi label="접수" value={current.cases.toLocaleString('ko-KR')} unit="건" icon={<UsersRound size={19}/>} change={countChange(current.cases, previous.cases, '건')} note={`고객 ${current.customerCount}명`}/>
-      <Kpi label="관리중" value={current.active.toLocaleString('ko-KR')} unit="건" icon={<Clock3 size={19}/>} change={countChange(current.active, previous.active, '건')}/>
-      <Kpi label="구매완료" value={current.completed.toLocaleString('ko-KR')} unit="건" icon={<CheckCircle2 size={19}/>} change={countChange(current.completed, previous.completed, '건')}/>
-      <Kpi label="총판매금액" value={current.basisRequiredCount > 0 && executiveTotalSalesFor(current) === 0 ? '기준 확인 필요' : Math.round(executiveTotalSalesFor(current)).toLocaleString('ko-KR')} unit={current.basisRequiredCount > 0 && executiveTotalSalesFor(current) === 0 ? '' : '원'} icon={<ArrowUpRight size={19}/>} change={countChange(executiveTotalSalesFor(current), executiveTotalSalesFor(previous), '원')} note={current.basisRequiredCount ? `기준 미선택 ${current.basisRequiredCount}명 금액 제외` : '묶음은 선택한 구매금액 반영'} sales/>
+    <div className="exec-overview">
+      <div className="exec-primary-overview">
+        <div className="exec-kpis">
+          <Kpi label="접수" value={current.cases.toLocaleString('ko-KR')} unit="건" icon={<UsersRound size={19}/>} change={countChange(current.cases, previous.cases, '건')} note={`고객 ${current.customerCount}명`}/>
+          <Kpi label="관리중" value={current.active.toLocaleString('ko-KR')} unit="건" icon={<Clock3 size={19}/>} change={countChange(current.active, previous.active, '건')}/>
+          <Kpi label="구매완료" value={current.completed.toLocaleString('ko-KR')} unit="건" icon={<CheckCircle2 size={19}/>} change={countChange(current.completed, previous.completed, '건')}/>
+          <Kpi label="총판매금액" value={current.basisRequiredCount > 0 && executiveTotalSalesFor(current) === 0 ? '기준 확인 필요' : Math.round(executiveTotalSalesFor(current)).toLocaleString('ko-KR')} unit={current.basisRequiredCount > 0 && executiveTotalSalesFor(current) === 0 ? '' : '원'} icon={<ArrowUpRight size={19}/>} change={countChange(executiveTotalSalesFor(current), executiveTotalSalesFor(previous), '원')} note={current.basisRequiredCount ? `기준 미선택 ${current.basisRequiredCount}명 금액 제외` : '묶음은 선택한 구매금액 반영'} sales/>
+        </div>
+        {current.basisRequiredCount > 0 ? <p className="exec-footnote" role="status">묶음 기준 미선택 {current.basisRequiredCount}명 · 선택 전 매출·수수료 제외</p> : null}
+      </div>
+      <MonthlyCommissionPanel leads={leads} partnerName={selectedPartner} today={today} onSelectLead={onSelectLead}/>
     </div>
-    {current.basisRequiredCount > 0 ? <p className="exec-footnote" role="status">묶음 기준 미선택 {current.basisRequiredCount}명 · 선택 전 매출·수수료 제외</p> : null}
-    <div className="exec-status-note" aria-label="선택 접수월 종료 상태">
-      <button type="button" onClick={() => showQueue('closed')}>{consultationClosedLabel} <strong>{current.closed}건</strong><ArrowUpRight size={13} aria-hidden="true"/></button>
-      <button type="button" onClick={() => showQueue('canceled')}>취소 <strong>{current.canceled}건</strong><ArrowUpRight size={13} aria-hidden="true"/></button>
-    </div>
-
-    <MonthlyCommissionPanel leads={leads} partnerName={selectedPartner} today={today} onSelectLead={onSelectLead}/>
 
     <details className="exec-details exec-month-details" open={detailsOpen} onToggle={event => setDetailsOpen(event.currentTarget.open)}>
-    <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>월별 상세 보기</strong><small>확인할 고객 · 업체·담당자 성과</small></summary>
+    <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>월별 상세 보기</strong><small>확인할 고객 · 업체·담당자 성과 · 접속 기록</small></summary>
     <div className="exec-month-detail-body">
 
     <div className="exec-section-head"><div><h3>확인할 고객</h3><p>{monthLabel(month)} 접수 · 항목별 목록 보기</p></div><span>{uniqueActionCustomers ? `${uniqueActionCustomers}명 확인 필요` : '확인 필요 고객 없음'}</span></div>
@@ -96,6 +102,7 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
     <PerformanceTable title="업체별 상세 성과" rows={metrics.partners} month={month} kind="partner"/>
     <PerformanceTable title="담당자별 상세 성과" rows={sortedManagers} month={month} kind="manager" onSelectManager={onSelectManager}/>
     <p className="exec-footer" title={financialDefinitions}>총판매금액 = 일시불 + 구독(출하대기 포함) · 실제 납품·정산액과 다름</p>
+    {children}
     </div>
     </details>
   </section>

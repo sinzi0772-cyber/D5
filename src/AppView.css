@@ -84,3 +84,207 @@
 .management-chip.management-cancellation{border-color:#e6cda6;background:#fff7e9;color:#985d1d}
 .memo-system-record{border-color:#ead5b5;background:#fffbf3}
 .memo-system-record .memo-round strong,.memo-system-record .memo-round span{color:#9a641e}
+
+/* Staff workspace dashboard */
+@media screen {
+  .content.staff-dashboard {
+    max-width: 1760px;
+    padding: 24px 28px 40px;
+  }
+
+  .staff-dashboard .page-heading {
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 12px;
+  }
+
+  .staff-dashboard .page-heading h1 {
+    margin: 4px 0 0;
+    font-size: 24px;
+    letter-spacing: -.9px;
+  }
+
+  .staff-dashboard .page-heading > div:first-child > p:last-child:not(.eyebrow) { display: none; }
+  .staff-dashboard .heading-actions { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .staff-dashboard .heading-actions .btn { min-height: 35px; height: auto; padding: 8px 11px; font-size: 11px; }
+  .staff-dashboard .heading-actions .guide-button { box-shadow: none; }
+  .staff-dashboard .workspace-view-controls { margin-bottom: 12px; padding: 6px 12px; border-radius: 10px; }
+  .staff-dashboard .workspace-view-switch { padding: 3px; }
+  .staff-dashboard .workspace-view-switch button { padding: 8px 11px; font-size: 12px; }
+  .staff-dashboard .workspace-period-controls label { font-size: 12px; }
+  .staff-dashboard .workspace-period-controls select { min-height: 35px; height: 35px; font-size: 12px; }
+
+  .staff-dashboard .metrics-panel { margin: 0 0 14px; background: #fff; box-shadow: none; }
+  .staff-dashboard .metrics-panel-body { padding: 10px 14px; border-top: 0; background: #fff; }
+  .staff-dashboard .exec-dashboard { padding: 0; gap: 10px; }
+  .staff-dashboard .exec-heading { align-items: center; gap: 14px; }
+  .staff-dashboard .exec-heading-context { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .staff-dashboard .exec-heading h2 { flex: none; margin: 0; font-size: 17px; letter-spacing: -.4px; }
+  .staff-dashboard .exec-scope { display: grid; gap: 1px; margin: 0; padding: 0; border: 0; font-size: 11px; }
+  .staff-dashboard .exec-scope span:last-child { margin: 0; font-size: 10px; }
+  .staff-dashboard .exec-print { height: 31px; font-size: 11px; padding: 0 10px; }
+  .staff-dashboard .exec-overview { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(350px, 1fr); align-items: start; gap: 12px; }
+  .staff-dashboard .exec-primary-overview { display: grid; gap: 7px; min-width: 0; }
+  .staff-dashboard .exec-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .staff-dashboard .exec-kpi { min-height: 96px; padding: 12px 13px; border-radius: 9px; box-shadow: none; }
+  .staff-dashboard .exec-kpi-label { font-size: 12px; }
+  .staff-dashboard .exec-kpi-icon { top: 12px; right: 12px; width: 25px; height: 25px; border-radius: 7px; }
+  .staff-dashboard .exec-kpi-icon svg { width: 15px; height: 15px; }
+  .staff-dashboard .exec-kpi-value { margin-top: 8px; }
+  .staff-dashboard .exec-kpi-value strong { font-size: 27px; line-height: 1.1; }
+  .staff-dashboard .exec-kpi-value small { font-size: 11px; }
+  .staff-dashboard .exec-change { margin-top: 6px; font-size: 10px; }
+  .staff-dashboard .exec-kpi-note { margin: 3px 0 0; font-size: 10px; }
+  .staff-dashboard .exec-kpi-sales { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; min-height: 64px; padding: 10px 13px; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-label { padding-right: 0; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-icon { display: none; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-value { justify-content: flex-end; margin: 0; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-value strong { font-size: 25px; white-space: nowrap; }
+  .staff-dashboard .exec-kpi-sales .exec-change { margin: 0; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-note { grid-column: 1 / -1; margin: 0; text-align: right; }
+  .staff-dashboard .exec-status-note { margin: 0; padding: 0 1px; gap: 12px; }
+  .staff-dashboard .exec-status-note button { min-height: 26px; font-size: 11px; }
+  .staff-dashboard .exec-footnote { margin: 0; font-size: 11px; }
+
+  .staff-dashboard .exec-overview .monthly-commission { padding: 12px 13px; border-radius: 9px; }
+  .staff-dashboard .monthly-commission-heading { align-items: flex-start; gap: 12px; }
+  .staff-dashboard .monthly-commission-heading h3 { margin-bottom: 4px; font-size: 15px; }
+  .staff-dashboard .monthly-commission-heading p { max-width: 200px; font-size: 11px; line-height: 1.45; }
+  .staff-dashboard .monthly-commission-period { display: grid; grid-template-columns: 1fr; gap: 4px; font-size: 11px; }
+  .staff-dashboard .monthly-commission-period > svg { display: none; }
+  .staff-dashboard .monthly-commission-period > span { font-size: 10px; }
+  .staff-dashboard .monthly-commission-period select { width: 124px; min-width: 0; height: 32px; padding-left: 9px; font-size: 12px; }
+  .staff-dashboard .monthly-commission-summary { grid-template-columns: 1fr; gap: 4px; margin: 10px 0; }
+  .staff-dashboard .monthly-commission-selected { align-items: baseline; gap: 4px 10px; }
+  .staff-dashboard .monthly-commission-selected > strong { font-size: 27px; }
+  .staff-dashboard .monthly-commission-selected > small { font-size: 11px; }
+  .staff-dashboard .monthly-commission-undated { display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 5px 10px; text-align: left; }
+  .staff-dashboard .monthly-commission-undated > span,
+  .staff-dashboard .monthly-commission-undated > small { font-size: 10px; }
+  .staff-dashboard .monthly-commission-note { padding: 5px 0; font-size: 10px; }
+  .staff-dashboard .monthly-commission-details { margin-top: 7px; }
+  .staff-dashboard .monthly-commission-details > summary { gap: 7px; padding: 8px 9px; }
+  .staff-dashboard .monthly-commission-details > summary strong { font-size: 11px; }
+  .staff-dashboard .monthly-commission-details > summary small { font-size: 10px; }
+  .staff-dashboard .exec-month-details > summary { padding: 9px 11px; }
+  .staff-dashboard .exec-month-details > summary strong { font-size: 12px; }
+  .staff-dashboard .usage-insight-details { margin-top: 8px; }
+  .staff-dashboard .usage-insight-details > summary { padding: 9px 11px; }
+
+  .staff-dashboard .customer-panel { box-shadow: none; }
+  .staff-dashboard .customer-panel .panel-head { min-height: 62px; padding: 12px 16px; gap: 16px; }
+  .staff-dashboard .customer-panel-title h2 { font-size: 15px; }
+  .staff-dashboard .customer-panel .panel-head span { font-size: 11px; }
+  .staff-dashboard .customer-panel .panel-search { flex-basis: 330px; }
+  .staff-dashboard .customer-panel .search input { height: 36px; font-size: 12px; }
+  .staff-dashboard .customer-panel .filters { padding: 10px 16px; gap: 12px; }
+  .staff-dashboard .customer-panel .filter-field > span { margin-bottom: 4px; font-size: 11px; }
+  .staff-dashboard .customer-panel .filters select { height: 35px; font-size: 12px; }
+  .staff-dashboard .customer-panel .filter-summary { min-height: 35px; padding: 5px 16px; }
+  .staff-dashboard .customer-panel .filter-hint { font-size: 11px; }
+  .staff-dashboard .customer-panel .active-filters button { font-size: 10px; }
+  .staff-dashboard .customer-panel .table-wrap > table { min-width: 1160px; }
+  .staff-dashboard .customer-panel .table-wrap > table th { padding: 10px; background: #f6f9f8; font-size: 11px; }
+  .staff-dashboard .customer-panel .table-wrap > table td { height: 64px; padding: 11px 10px; font-size: 12px; line-height: 1.45; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(1) { width: 13%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(2) { width: 8%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(3) { width: 17%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(4) { width: 9%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(5) { width: 9%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(6) { width: 9%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(7) { width: 16%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(8) { width: 16%; }
+  .staff-dashboard .customer-panel .table-wrap > table th:nth-child(9) { width: 3%; }
+  .staff-dashboard .customer strong { font-size: 13px; }
+  .staff-dashboard .partner strong { font-size: 12px; overflow-wrap: anywhere; }
+  .staff-dashboard .customer > span { width: 29px; height: 29px; flex: none; }
+  .staff-dashboard .manager { gap: 5px; white-space: nowrap; }
+  .staff-dashboard .manager i { width: 20px; height: 20px; flex: none; }
+  .staff-dashboard .badge { padding: 5px 7px; font-size: 11px; }
+  .staff-dashboard .appointment-type { margin-top: 4px; padding: 3px 5px; font-size: 9px; }
+  .staff-dashboard .date-cell small { margin-top: 4px; font-size: 10px; }
+  .staff-dashboard .customer-expected-commission { display: block; font-size: 13px; }
+  .staff-dashboard .customer-sales-amount,
+  .staff-dashboard .customer-sales-route { font-size: 10px; }
+  .staff-dashboard .management-cell .management-add,
+  .staff-dashboard .management-cell .management-chip { font-size: 10px; }
+  .staff-dashboard .panel-foot { padding: 10px 16px; font-size: 10px; }
+}
+
+@media screen and (min-width: 1051px) {
+  .staff-dashboard .customer-panel .table-wrap { max-height: min(680px, 68vh); overflow: auto; }
+  .staff-dashboard .customer-panel .table-wrap > table thead th { position: sticky; top: 0; z-index: 2; }
+}
+
+@media screen and (max-width: 1050px) {
+  .content.staff-dashboard { padding: 20px 18px 32px; }
+  .staff-dashboard .page-heading { align-items: flex-start; }
+  .staff-dashboard .page-heading h1 { font-size: 22px; }
+  .staff-dashboard .exec-overview { grid-template-columns: minmax(0, 1fr); }
+  .staff-dashboard .exec-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .staff-dashboard .exec-overview .monthly-commission { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; align-items: start; }
+  .staff-dashboard .monthly-commission-heading { grid-column: 1; }
+  .staff-dashboard .monthly-commission-summary { grid-column: 2; grid-row: 1; margin: 0; }
+  .staff-dashboard .monthly-commission-note,
+  .staff-dashboard .monthly-commission-details { grid-column: 1 / -1; }
+}
+
+@media screen and (max-width: 680px) {
+  .content.staff-dashboard { padding: 16px 12px 28px; }
+  .staff-dashboard .page-heading { display: grid; gap: 12px; margin-bottom: 12px; }
+  .staff-dashboard .heading-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-top: 0; gap: 6px; }
+  .staff-dashboard .heading-actions .btn { padding: 8px 5px; min-height: 38px; font-size: 10px; gap: 4px; }
+  .staff-dashboard .heading-actions .btn svg { width: 13px; flex: none; }
+  .staff-dashboard .workspace-view-controls { align-items: stretch; gap: 10px; padding: 9px; }
+  .staff-dashboard .workspace-view-switch { width: 100%; }
+  .staff-dashboard .workspace-view-switch button { flex: 1; padding: 9px; }
+  .staff-dashboard .workspace-period-controls { width: 100%; justify-content: flex-end; }
+  .staff-dashboard .metrics-panel-body { padding: 11px; }
+  .staff-dashboard .exec-heading-context { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .staff-dashboard .exec-heading h2 { font-size: 16px; }
+  .staff-dashboard .exec-scope { font-size: 10px; }
+  .staff-dashboard .exec-scope span:last-child { font-size: 9px; }
+  .staff-dashboard .exec-kpis { gap: 7px; }
+  .staff-dashboard .exec-kpi { min-height: 96px; padding: 11px 9px; }
+  .staff-dashboard .exec-kpi-icon { display: none; }
+  .staff-dashboard .exec-kpi-label { padding-right: 0; font-size: 11px; }
+  .staff-dashboard .exec-kpi-value strong { font-size: 25px; }
+  .staff-dashboard .exec-change { font-size: 9px; }
+  .staff-dashboard .exec-kpi-note { font-size: 9px; }
+  .staff-dashboard .exec-kpi-sales { min-height: 66px; grid-template-columns: auto 1fr; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-value strong { font-size: 23px; }
+  .staff-dashboard .exec-kpi-sales .exec-change { grid-column: 1 / -1; text-align: right; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-note { display: none; }
+  .staff-dashboard .exec-overview .monthly-commission { display: block; padding: 12px; }
+  .staff-dashboard .monthly-commission-heading { flex-direction: row; align-items: flex-start; }
+  .staff-dashboard .monthly-commission-heading p { font-size: 10px; }
+  .staff-dashboard .monthly-commission-period { width: auto; }
+  .staff-dashboard .monthly-commission-summary { display: grid; grid-template-columns: 1fr; margin-top: 10px; gap: 4px; }
+  .staff-dashboard .monthly-commission-selected { display: flex; flex-direction: row; align-items: baseline; }
+  .staff-dashboard .monthly-commission-selected > strong { font-size: 26px; }
+  .staff-dashboard .monthly-commission-details > summary { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .staff-dashboard .monthly-commission-details > summary small { grid-column: auto; }
+  .staff-dashboard .exec-month-details > summary small,
+  .staff-dashboard .usage-insight-details > summary > span { display: none; }
+  .staff-dashboard .customer-panel .panel-head { display: grid; gap: 10px; padding: 12px; }
+  .staff-dashboard .customer-panel .panel-search { width: 100%; min-width: 0; max-width: none; margin: 0; }
+  .staff-dashboard .customer-panel .filters { padding: 10px 12px; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .staff-dashboard .customer-panel .filter-summary { padding: 6px 12px; }
+  .staff-dashboard .customer-panel .filter-hint { font-size: 10px; }
+  .staff-dashboard .filter-result { font-size: 10px; }
+}
+
+@media screen {
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) { padding-top: 10px; padding-bottom: 10px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) .exec-kpi-value { margin-top: 5px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) .exec-change { margin-top: 4px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) .exec-kpi-note { display: inline; margin: 0 0 0 7px; }
+  .staff-dashboard .exec-controls .exec-status-note { flex-wrap: nowrap; gap: 10px; }
+  .staff-dashboard .monthly-commission-heading p { max-width: none; font-size: 10px; }
+}
+@media screen and (max-width: 680px) {
+  .staff-dashboard .exec-heading { align-items: flex-start; }
+  .staff-dashboard .exec-controls { align-items: flex-end; justify-content: flex-end; flex-wrap: wrap; max-width: 48%; gap: 4px; }
+  .staff-dashboard .exec-controls .exec-status-note { order: 2; justify-content: flex-end; flex-wrap: wrap; width: 100%; gap: 0 8px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) .exec-kpi-note { display: block; margin: 3px 0 0; }
+}
