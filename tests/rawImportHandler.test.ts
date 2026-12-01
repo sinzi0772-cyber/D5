@@ -22,12 +22,13 @@ const store: RawImportStore = { async transaction(work) {
   const stagedLeads = clone(documents), stagedPublications = new Map(publications), stagedImports = new Map(imports)
   let changed = false
   const result = await work({
-    getProfile: async () => clone(profile), listLeads: async () => { reads++; return clone(documents) },
+    getProfile: async () => clone(profile), getLead: async id => clone(documents.find(document => document.id === id)?.data ?? null), listLeads: async () => { reads++; return clone(documents) },
     getImport: async id => clone(imports.get(id) ?? null), getPublication: async id => clone(publications.get(id) ?? null),
     updateLead: (id, fields) => {
       assert(Object.keys(fields).every(key => ['salesRawPeriods', 'subscriptionRawPeriods', 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType'].includes(key)))
       const item = stagedLeads.find(row => row.id === id)!; Object.assign(item.data, clone(fields)); item.updateTime = now + ':' + (commits + 1); changed = true
     },
+    createLead: (id, fields) => { assert(!stagedLeads.some(row => row.id === id)); stagedLeads.push({ id, data: clone(fields), updateTime: now + ':' + (commits + 1) }); changed = true },
     setPublication: (id, fields) => { stagedPublications.set(id, clone(fields)); changed = true },
     createImport: (id, fields) => { assert(!stagedImports.has(id)); stagedImports.set(id, clone(fields)); changed = true },
   })

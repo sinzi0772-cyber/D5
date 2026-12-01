@@ -9,12 +9,15 @@ type Value = Record<string, unknown>
 type Fields = Record<string, Value>
 export type RawImportDocument = { id: string; data: Data; updateTime: string }
 export type RawImportActor = { uid: string; employeeNo: string; role: string }
+export const APPOINTMENT_CREATE_FIELDS = ['registeredAt', 'customerName', 'phoneLast4', 'gender', 'visitScheduledDate', 'deliveryScheduledDate', 'appointmentType', 'appointmentSourceId', 'partnerName', 'billToCode', 'lgeSubchannel', 'manager', 'managerEmployeeNo', 'plannerName', 'status', 'visitState', 'purchaseType', 'purchaseAmount', 'lumpSumAmount', 'subscriptionAmount', 'note', 'memoHistory', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'] as const
 export interface RawImportTransaction {
   getProfile(uid: string): Promise<Data | null>
   listLeads(): Promise<RawImportDocument[]>
+  getLead(id: string): Promise<Data | null>
   getImport(id: string): Promise<Data | null>
   getPublication(id: string): Promise<Data | null>
   updateLead(id: string, fields: Data): void
+  createLead(id: string, fields: Data): void
   setPublication(id: string, data: Data): void
   createImport(id: string, data: Data): void
 }
@@ -134,15 +137,16 @@ export function createRawImportStore(token: string, fetchImpl: typeof fetch = fe
           if (createOnly && previous) throw new RawImportStoreError(409, 'DOCUMENT_CHANGED')
           const fieldPaths = Object.keys(data)
           if (!fieldPaths.length || fieldPaths.some(key => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))) throw new RawImportStoreError(500, 'INVALID_WRITE_MASK')
-          if (collection === 'referrals' && (!previous || fieldPaths.some(key => !['salesRawPeriods', 'subscriptionRawPeriods', 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType'].includes(key)))) {
-            throw new RawImportStoreError(500, 'INVALID_RAW_WRITE')
+          if (collection === 'referrals') {
+            const allowed = createOnly ? APPOINTMENT_CREATE_FIELDS : ['salesRawPeriods', 'subscriptionRawPeriods', 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType', 'appointmentSourceId', 'appointmentType', 'visitScheduledDate']
+            if (!createOnly && !previous || fieldPaths.some(key => !(allowed as readonly string[]).includes(key))) throw new RawImportStoreError(500, 'INVALID_RAW_WRITE')
           }
           writes.set(name, { update: { name, fields: codec.encodeFields(data) }, ...(previous ? { updateMask: { fieldPaths } } : {}),
             currentDocument: previous ? { updateTime: previous.updateTime } : { exists: false } })
         }
-        const outcome = await work({ getProfile: uid => read('profiles', uid), listLeads,
+        const outcome = await work({ getProfile: uid => read('profiles', uid), listLeads, getLead: id => read('referrals', id),
           getImport: id => read('rawImports', id), getPublication: id => read('partnerViews', id),
-          updateLead: (id, fields) => stage('referrals', id, fields), setPublication: (id, data) => stage('partnerViews', id, data),
+          updateLead: (id, fields) => stage('referrals', id, fields), createLead: (id, fields) => stage('referrals', id, fields, true), setPublication: (id, data) => stage('partnerViews', id, data),
           createImport: (id, data) => stage('rawImports', id, data, true) })
         if (!writes.size) { await request(':rollback', { transaction: transactionId }).catch(() => undefined); return outcome }
         if (writes.size > 480) throw new RawImportStoreError(413, 'IMPORT_TOO_MANY_CHANGES')

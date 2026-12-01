@@ -93,4 +93,20 @@ await assert.rejects(store.transaction(async tx => { await tx.listLeads(); tx.up
   (error: unknown) => error instanceof RawImportStoreError && error.code === 'FAILED_PRECONDITION')
 assert.equal(commits, 1)
 assert(rollbacks >= 3)
+forceAbort = false
+await store.transaction(async tx => {
+  assert.equal(await tx.getLead('new-reception'), null)
+  tx.createLead('new-reception', { registeredAt: '2026-11-03', appointmentType: '이업종제휴', appointmentSourceId: 'nov2026-' + 'a'.repeat(64), updatedAt: '2026-12-01T09:00:00.000Z' })
+})
+assert.equal(commits, 2)
+assert(existing.has(root + '/referrals/new-reception'))
+const createCommit = calls.filter(call => call.operation === 'commit').at(-1)!
+const createWrite = (createCommit.body.writes as Data[])[0]
+assert.deepEqual(createWrite.currentDocument, { exists: false })
+assert(calls.some(call => call.operation === 'batchGet' && (call.body.documents as string[]).includes(root + '/referrals/new-reception')))
+await assert.rejects(store.transaction(async tx => { await tx.getLead('new-reception'); tx.createLead('new-reception', { updatedAt: '2026-12-01T09:00:00.000Z' }) }),
+  (error: unknown) => error instanceof RawImportStoreError && error.code === 'DOCUMENT_CHANGED')
+await store.transaction(async tx => { await tx.listLeads(); tx.updateLead('own', { appointmentType: '이업종제휴', appointmentSourceId: 'nov2026-' + 'b'.repeat(64), visitScheduledDate: '2026-11-05', updatedAt: '2026-12-01T09:00:00.000Z' }) })
+assert.equal(commits, 3)
+assert.equal(data(existing.get(root + '/referrals/own')!).note, '원래 메모')
 console.log('RAW import Firestore: transactional complete snapshot, atomic lead/publication/audit writes, updateTime preconditions, manual/history preservation, forbidden field guard, read-before-write and failed-commit rollback passed')

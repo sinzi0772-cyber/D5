@@ -1,8 +1,8 @@
 import type { User } from 'firebase/auth'
-import type { RawPasteInput, RawPastePlan } from './rawPasteImport'
+import type { DataPasteInput, DataPastePreviewPlan } from './dataPasteTypes'
 
 export interface RawPastePreview {
-  plan: Omit<RawPastePlan, 'patches'>
+  plan: DataPastePreviewPlan
   digest: string
   previewAt: string
 }
@@ -32,7 +32,7 @@ async function requestImport(user: User, payload: object, assertSession: () => v
   return data
 }
 
-export async function previewRawPaste(user: User, input: RawPasteInput, assertSession: () => void, signal?: AbortSignal): Promise<RawPastePreview> {
+export async function previewRawPaste(user: User, input: DataPasteInput, assertSession: () => void, signal?: AbortSignal): Promise<RawPastePreview> {
   const data = await requestImport(user, { operation: 'preview', input }, assertSession, signal)
   if (!data.plan || !data.plan.summary || !Array.isArray(data.plan.rows) || !Array.isArray(data.plan.issues)
     || typeof data.digest !== 'string' || typeof data.previewAt !== 'string') {
@@ -41,7 +41,7 @@ export async function previewRawPaste(user: User, input: RawPasteInput, assertSe
   return data as RawPastePreview
 }
 
-export async function applyRawPaste(user: User, input: RawPasteInput, preview: RawPastePreview, assertSession: () => void, signal?: AbortSignal): Promise<RawPasteApplied> {
+export async function applyRawPaste(user: User, input: DataPasteInput, preview: RawPastePreview, assertSession: () => void, signal?: AbortSignal): Promise<RawPasteApplied> {
   const data = await requestImport(user, { operation: 'apply', input, digest: preview.digest, previewAt: preview.previewAt }, assertSession, signal)
   if (!Number.isSafeInteger(data.changedCount) || data.changedCount < 0 || !Number.isSafeInteger(data.publicationCount) || data.publicationCount < 0) {
     throw new RawPasteRequestError('반영 결과를 확인하지 못했습니다. 다시 내용을 확인해주세요.', 502)

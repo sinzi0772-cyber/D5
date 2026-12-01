@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
 import { buildRawPastePlan, type RawPasteInput, type RawPastePlan } from '../../src/lib/rawPasteImport'
+import { buildAppointmentPastePlan } from '../../src/lib/appointmentPasteImport'
+import type { DataPasteInput } from '../../src/lib/dataPasteTypes'
+import { isValidDeliveryDate } from '../../src/lib/deliverySchedule'
+import { isPartnerAppointmentType } from '../../src/lib/partnerAppointments'
 import { leadFromDocument } from '../../src/lib/leadDocument'
 import { caseBasisFor } from '../../src/lib/caseBasis'
-import { customerIdentityKey } from '../../src/lib/salesRaw'
+import { customerIdentityKey, maskCustomerName } from '../../src/lib/salesRaw'
 import { isFinancialOwnerFor, lumpSumAmountFor, purchaseAmountSourceFor, subscriptionAmountFor } from '../../src/lib/salesFinance'
 import { canonicalPartnerName } from '../../src/lib/partners'
 import { PARTNER_ACCOUNTS } from '../../src/lib/partnerIdentity'
@@ -10,15 +14,18 @@ import { buildPartnerPublication } from '../../src/lib/partnerPublication'
 import { normalizeLoginId } from '../../src/lib/loginIdentity'
 import type { Lead } from '../../src/types'
 import { CaseSharingIdentityError, getCaseSharingAccessToken, verifyFirebaseIdToken } from '../case-sharing/identity'
-import { createRawImportStore, isRawImportProfile, RawImportStoreError, type RawImportActor, type RawImportDocument, type RawImportStore } from './firestore'
+import { APPOINTMENT_CREATE_FIELDS, createRawImportStore, isRawImportProfile, RawImportStoreError, type RawImportActor, type RawImportDocument, type RawImportStore } from './firestore'
 
 const maxBytes = 4_000_000
 const maxChanges = 450
 const confirmationLifetimeMs = 30 * 60 * 1000
 const globalRoles = ['admin', 'store_manager', 'assistant_manager']
 type Data = Record<string, unknown>
-type ImportRequest = { operation: 'check' } | { operation: 'preview'; input: RawPasteInput }
-  | { operation: 'apply'; input: RawPasteInput; digest: string; previewAt: string }
+type ImportRequest = { operation: 'check' } | { operation: 'preview'; input: DataPasteInput }
+  | { operation: 'apply'; input: DataPasteInput; digest: string; previewAt: string }
+type AppointmentPlan = ReturnType<typeof buildAppointmentPastePlan>
+type AnyPastePlan = RawPastePlan | AppointmentPlan
+type SafeChange = { leadId: string; fields: Data }
 export interface RawImportDependencies {
   verifyToken(token: string): Promise<{ uid: string; email: string }>
   accessToken(oidcToken: string): Promise<string>
@@ -45,21 +52,21 @@ function parsedRequest(value: unknown): ImportRequest | null {
   if (!['preview', 'apply'].includes(String(value.operation)) || !record(value.input)
     || !only(value.input, ['kind', 'period', 'text', 'completeMonth'])) return null
   const input = value.input
-  if (!['lumpSum', 'subscription'].includes(String(input.kind)) || typeof input.period !== 'string'
+  if (!['lumpSum', 'subscription', 'appointments'].includes(String(input.kind)) || typeof input.period !== 'string'
     || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(input.period) || typeof input.text !== 'string' || !input.text.trim()
     || typeof input.completeMonth !== 'boolean' || Buffer.byteLength(input.text, 'utf8') > maxBytes) return null
   if (value.operation === 'preview') return only(value, ['operation', 'input']) ? value as unknown as ImportRequest : null
   return only(value, ['operation', 'input', 'digest', 'previewAt']) && typeof value.digest === 'string'
     && /^[a-f0-9]{64}$/.test(value.digest) && validIso(value.previewAt) ? value as unknown as ImportRequest : null
 }
-function inputHashFor(input: RawPasteInput) {
+function inputHashFor(input: DataPasteInput) {
   return sha256(JSON.stringify({ kind: input.kind, period: input.period, text: input.text, completeMonth: input.completeMonth }))
 }
 function confirmationFor(actor: RawImportActor, inputHash: string, previewAt: string, documents: RawImportDocument[]) {
   const revisions = documents.map(({ id, updateTime }) => [id, updateTime]).sort((a, b) => a[0].localeCompare(b[0], 'en'))
   return sha256(JSON.stringify({ version: 1, actor, inputHash, previewAt, revisions }))
 }
-function scopedPreview(plan: RawPastePlan, leads: Lead[], actor: RawImportActor) {
+function scopedPreview(plan: AnyPastePlan, leads: Lead[], actor: RawImportActor) {
   const canManageAll = globalRoles.includes(actor.role)
   const ownedIds = new Set(leads.filter(lead => lead.managerEmployeeNo === actor.employeeNo).map(lead => lead.id))
   const rows = canManageAll ? plan.rows : plan.rows.filter(row => row.disposition !== 'out-of-scope' && (!row.leadId || ownedIds.has(row.leadId)))
@@ -149,6 +156,54 @@ function checkedPatches(plan: RawPastePlan, leads: Lead[], documents: RawImportD
   return patches
 }
 
+function checkedAppointmentChanges(plan: AppointmentPlan, documents: RawImportDocument[], actor: RawImportActor, input: DataPasteInput, now: string) {
+  const byId = new Map(documents.map(document => [document.id, document.data]))
+  const seen = new Set<string>()
+  const forbidden = (): never => { throw new RawImportRequestError(403, 'IMPORT_APPOINTMENT_PROTECTED', '기존 접수 정보와 담당자 권한을 다시 확인해주세요.') }
+  if (plan.patches.length + plan.creates.length > maxChanges) throw new RawImportRequestError(413, 'IMPORT_TOO_MANY_CHANGES', '반영할 고객이 너무 많습니다. 자료를 나누어 확인해주세요.')
+  const patches: SafeChange[] = plan.patches.map(patch => {
+    const old = byId.get(patch.leadId), fields = patch.fields as Data
+    if (!old || seen.has(patch.leadId) || !globalRoles.includes(actor.role) && old.managerEmployeeNo !== actor.employeeNo
+      || Object.keys(fields).some(key => !['appointmentSourceId', 'appointmentType', 'visitScheduledDate', 'updatedAt'].includes(key))
+      || fields.updatedAt !== now || Object.keys(fields).length < 2) return forbidden()
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'updatedAt') continue
+      const missing = old[key] === undefined || old[key] === null || old[key] === '' || key === 'appointmentType' && old[key] === '미선택'
+      if (!missing || key === 'appointmentType' && !isPartnerAppointmentType(value)
+        || key === 'visitScheduledDate' && !isValidDeliveryDate(value)
+        || key === 'appointmentSourceId' && (typeof value !== 'string' || !/^[a-z]{3}[0-9]{4}-[a-f0-9]{64}$/.test(value))) return forbidden()
+    }
+    seen.add(patch.leadId)
+    return { leadId: patch.leadId, fields }
+  })
+  const creates: SafeChange[] = plan.creates.map(creation => {
+    const fields = creation.fields as Data
+    const source = typeof fields.appointmentSourceId === 'string' ? fields.appointmentSourceId.match(/^([a-z]{3})([0-9]{4})-([a-f0-9]{64})$/) : null
+    const row = plan.rows.find(row => row.leadId === creation.leadId && row.action === 'create')
+    const monthName = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'][Number(input.period.slice(5)) - 1]
+    if (!globalRoles.includes(actor.role) || seen.has(creation.leadId) || byId.has(creation.leadId)
+      || Object.keys(fields).some(key => !(APPOINTMENT_CREATE_FIELDS as readonly string[]).includes(key))
+      || !source || source[1] !== monthName || source[2] !== input.period.slice(0, 4)
+      || creation.leadId !== 'appointment-' + input.period.replace('-', '') + '-' + source[3]
+      || !row || !['완료', '취소', '진행중'].includes(String(row.appointmentStatus))
+      || !isValidDeliveryDate(fields.registeredAt) || !fields.registeredAt.startsWith(input.period + '-')
+      || !isValidDeliveryDate(fields.visitScheduledDate) || !isPartnerAppointmentType(fields.appointmentType)
+      || typeof fields.customerName !== 'string' || !fields.customerName || fields.customerName.length > 60
+      || maskCustomerName(fields.customerName) !== fields.customerName || typeof fields.phoneLast4 !== 'string' || !/^[0-9]{4}$/.test(fields.phoneLast4)
+      || !customerIdentityKey(fields.customerName, fields.phoneLast4)
+      || typeof fields.partnerName !== 'string' || !fields.partnerName || fields.partnerName.length > 200 || canonicalPartnerName(fields.partnerName) !== fields.partnerName
+      || fields.gender !== '미입력' || fields.deliveryScheduledDate !== null || fields.purchaseType !== '미선택'
+      || !['purchaseAmount', 'lumpSumAmount', 'subscriptionAmount', 'manager', 'managerEmployeeNo', 'plannerName', 'billToCode', 'note'].every(key => fields[key] === null)
+      || !Array.isArray(fields.memoHistory) || fields.memoHistory.length !== 0
+      || fields.createdBy !== actor.uid || fields.updatedBy !== actor.uid || fields.createdAt !== now || fields.updatedAt !== now
+      || fields.status !== (row.appointmentStatus === '취소' ? '취소' : '관리중')
+      || (row.appointmentStatus === '취소' ? fields.visitState !== '일정취소' : !['방문', '예정', '미정'].includes(String(fields.visitState)))) return forbidden()
+    seen.add(creation.leadId)
+    return { leadId: creation.leadId, fields }
+  })
+  return { patches, creates }
+}
+
 export async function handleRawImport(request: Request, overrides: Partial<RawImportDependencies> = {}): Promise<Response> {
   if (request.method !== 'POST') return failure(405, 'INVALID_METHOD', '요청 방식을 확인해주세요.')
   const token = request.headers.get('authorization')?.match(/^Bearer ([\w.-]{1,8192})$/i)?.[1]
@@ -175,7 +230,7 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
     if (!validIso(now)) throw new Error('Invalid server time')
     return await store.transaction(async tx => {
       const profile = await tx.getProfile(uid)
-      if (!isRawImportProfile(profile, employeeNo)) throw new RawImportRequestError(403, 'IMPORT_FORBIDDEN', '판매 자료를 반영할 권한이 없습니다.')
+      if (!isRawImportProfile(profile, employeeNo)) throw new RawImportRequestError(403, 'IMPORT_FORBIDDEN', '자료를 반영할 권한이 없습니다.')
       const actor: RawImportActor = { uid, employeeNo, role: profile.role }
       const canManageAll = globalRoles.includes(actor.role)
       if (payload.operation === 'check') return json({ ready: true, scope: canManageAll ? 'all' : 'assigned' })
@@ -198,14 +253,28 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       const leads = documents.map(({ id, data }) => leadFromDocument(id, data))
       const digest = confirmationFor(actor, inputHash, previewAt, documents)
       if (payload.operation === 'apply' && digest !== payload.digest) throw new RawImportRequestError(409, 'IMPORT_CUSTOMERS_CHANGED', '확인한 뒤 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
-      const plan = buildRawPastePlan(payload.input, leads, { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo })
-      const patches = checkedPatches(plan, leads, documents, actor, payload.input)
+      const options = { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo }
+      let plan: AnyPastePlan, patches: SafeChange[], creates: SafeChange[] = []
+      if (payload.input.kind === 'appointments') {
+        const appointmentPlan = buildAppointmentPastePlan({ ...payload.input, kind: 'appointments' }, documents, { ...options, hash: sha256, actorId: uid })
+        plan = appointmentPlan
+        ;({ patches, creates } = checkedAppointmentChanges(appointmentPlan, documents, actor, payload.input, previewAt))
+      } else {
+        const salesInput: RawPasteInput = { ...payload.input, kind: payload.input.kind }
+        plan = buildRawPastePlan(salesInput, leads, options)
+        patches = checkedPatches(plan, leads, documents, actor, salesInput)
+      }
       if (payload.operation === 'preview') return json({ plan: scopedPreview(plan, leads, actor), digest, previewAt })
       if (plan.issues.some(issue => issue.blocking) || !plan.summary.ready) throw new RawImportRequestError(409, 'IMPORT_HAS_ERRORS', '자료의 확인 항목을 수정한 뒤 다시 반영해주세요.')
-      if (!patches.length) return json({ changedCount: 0, changedDocumentCount: 0, publicationCount: 0, alreadyApplied: false })
-      const changedPartners = new Set(patches.map(({ leadId }) => canonicalPartnerName(leads.find(lead => lead.id === leadId)!.partnerName)))
+      if (!patches.length && !creates.length) return json({ changedCount: 0, changedDocumentCount: 0, publicationCount: 0, alreadyApplied: false })
+      const changedPartners = new Set([...patches.map(({ leadId }) => canonicalPartnerName(leads.find(lead => lead.id === leadId)!.partnerName)), ...creates.map(({ fields }) => canonicalPartnerName(String(fields.partnerName)))])
       const changed = new Map(patches.map(patch => [patch.leadId, patch.fields]))
-      const nextLeads = leads.map(lead => changed.has(lead.id) ? { ...lead, ...changed.get(lead.id) } as Lead : lead)
+      const nextLeads = [...leads.map(lead => changed.has(lead.id) ? { ...lead, ...changed.get(lead.id) } as Lead : lead), ...creates.map(({ leadId, fields }) => leadFromDocument(leadId, fields))]
+      // A deterministic ID must still be absent in this transaction. A query
+      // match alone is not a substitute for the create precondition.
+      await Promise.all(creates.map(async ({ leadId }) => {
+        if (await tx.getLead(leadId)) throw new RawImportRequestError(409, 'IMPORT_CUSTOMERS_CHANGED', '같은 접수 정보가 이미 반영되었습니다. 다시 미리보기를 확인해주세요.')
+      }))
       const publications = Object.values(PARTNER_ACCOUNTS).filter(partner => changedPartners.has(canonicalPartnerName(partner.partnerName)))
         .map(partner => ({ partnerId: partner.partnerId, publication: buildPartnerPublication(nextLeads, partner.partnerId, now) }))
       // Read publication preconditions before staging any write. Profile and all
@@ -215,10 +284,11 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
         if (typeof previous?.schemaVersion === 'number' && previous.schemaVersion > 2) throw new RawImportRequestError(409, 'IMPORT_PUBLICATION_VERSION', '업체 화면 버전이 변경되었습니다. 새로고침 후 다시 확인해주세요.')
       }))
       for (const patch of patches) tx.updateLead(patch.leadId, patch.fields)
+      for (const creation of creates) tx.createLead(creation.leadId, creation.fields)
       for (const { partnerId, publication } of publications) tx.setPublication(partnerId, publication as unknown as Data)
       tx.createImport(importId!, { actorUid: uid, employeeNo, role: actor.role, kind: payload.input.kind, period: payload.input.period,
-        sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length, publicationCount: publications.length })
-      return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length, publicationCount: publications.length, alreadyApplied: false })
+        sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length })
+      return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length, alreadyApplied: false })
     })
   } catch (error) {
     if (error instanceof RawImportRequestError) return failure(error.status, error.code, error.message)
@@ -229,6 +299,6 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
     if (error instanceof RawImportStoreError && error.status === 413) return failure(413, error.code, '반영할 자료가 너무 많습니다. 자료를 나누어 확인해주세요.')
     // Never log source text, request payloads, tokens or customer documents.
     console.error('RAW import service failed', error instanceof RawImportStoreError || error instanceof CaseSharingIdentityError ? error.code : 'IMPORT_SERVICE_ERROR')
-    return failure(503, 'IMPORT_SERVICE_ERROR', '판매 자료 반영 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도해주세요.')
+    return failure(503, 'IMPORT_SERVICE_ERROR', '자료 반영 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도해주세요.')
   }
 }
