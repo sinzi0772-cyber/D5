@@ -129,3 +129,10 @@ assert.equal((invitedMarkup.match(/>11월 초대전<\/em>/g) || []).length, 1, '
 assert.match(invitedMarkup, /<td class=\"partner-preview-customer-label\">김\*\* \/ 0252<em class=\"invitation-campaign-badge\">11월 초대전<\/em><\/td>/)
 assert.ok(!invitedMarkup.includes('11월 초대전 연결'))
 console.log('partnerPreview UI tests passed: safe compact route details, masked customers, sorting and immutable models')
+
+const noSourceRouteModel = { ...routeModel, customers: [{ ...routeModel.customers[0], salesChannels: [
+  { kind: 'lumpSum' as const, period: null, status: 'unverified' as const, channel1: '', channel2: '' },
+] }] }
+const noSourceRouteMarkup = renderToStaticMarkup(<PartnerPreview model={noSourceRouteModel}/>)
+assert.doesNotMatch(noSourceRouteMarkup, /판매경로 ·|수기 경로|직원 확인/, 'Unknown/manual-only paths have no invented binary result')
+assert.equal(noSourceRouteModel.customers[0].expectedCommission, routeModel.customers[0].expectedCommission, 'Route display never changes commission')

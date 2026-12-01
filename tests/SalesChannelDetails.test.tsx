@@ -27,11 +27,16 @@ const onSaveRoute = async () => undefined
 const markup = renderToStaticMarkup(<SalesChannelDetails members={[owner, alias]} editableLeadId={owner.id} onSaveRoute={onSaveRoute} initiallyOpen />)
 assert.match(markup, /<details[^>]+open/)
 assert.match(markup, /판매경로 2<\/dt><dd>웨딩매장행사/)
-assert.match(markup, /직원 확인 2<\/dt><dd>웨딩박람회\(내부\)/)
 assert.match(markup, /경로 불일치/)
-assert.equal((markup.match(/>판매경로 수정<\/button>/g) || []).length, 1)
-for (const editableLeadId of [undefined, alias.id]) {
-  const readOnly = renderToStaticMarkup(<SalesChannelDetails members={[owner, alias]} editableLeadId={editableLeadId} onSaveRoute={onSaveRoute} />)
-  assert.doesNotMatch(readOnly, /판매경로 수정/)
-}
-console.log('Sales route details keep source routes and staff confirmation separate, with editing scoped to the original')
+assert.doesNotMatch(markup, /직원 확인|수기 경로|판매경로 수정|원본 판매경로 확인|확인 필요/)
+assert.doesNotMatch(markup, /웨딩박람회\(내부\)/, 'A manual correction must never replace the uploaded Excel path')
+assert.equal((markup.match(/aria-label="엑셀 판매경로"/g) || []).length, 1, 'A shared alias must not repeat its original order')
+const frozen = JSON.stringify(owner)
+const manual: Lead = { ...owner, salesRawPeriods: undefined }
+assert.equal(renderToStaticMarkup(<SalesChannelDetails members={[manual]} onSaveRoute={onSaveRoute}/>), '', 'Manual money without Excel path gets no invented result')
+const legacy: Lead = { ...owner, salesRawPeriods: { '2026-11': { ...owner.salesRawPeriods!['2026-11'], channels: undefined } } }
+assert.equal(renderToStaticMarkup(<SalesChannelDetails members={[legacy]}/>), '', 'Missing Excel columns do not imply a mismatch')
+const missingHash: Lead = { ...owner, salesRawPeriods: { '2026-11': { ...owner.salesRawPeriods!['2026-11'], sourceHash: '' } } }
+assert.equal(renderToStaticMarkup(<SalesChannelDetails members={[missingHash]}/>), '', 'Only uploaded originals supply displayed routes')
+assert.equal(JSON.stringify(owner), frozen)
+console.log('Sales route details: uploaded original only, corrected mismatch unchanged, no staff/edit UI, no inferred result, alias deduplication, immutable records passed')

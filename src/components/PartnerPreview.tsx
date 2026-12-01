@@ -49,17 +49,17 @@ function SortColumn({ label, direction, nextDirection, onSort }: {
 function CustomerSalesChannels({ channels: allChannels, partnerName, summaryOnly }: {
   channels?: readonly PartnerSalesChannel[]; partnerName: string; summaryOnly: boolean
 }) {
-  const channels = allChannels?.filter(channel => channel.kind === 'lumpSum' || isApprovedSubscriptionReviewPartner(partnerName, SUBSCRIPTION_REVIEW_PARTNERS))
+  const channels = allChannels?.filter(channel => channel.period && channel.status !== 'unverified' && channel.channel1.trim() && channel.channel2.trim())
+    .filter(channel => channel.kind === 'lumpSum' || isApprovedSubscriptionReviewPartner(partnerName, SUBSCRIPTION_REVIEW_PARTNERS))
   if (!channels?.length) return null
   const mismatch = channels.some(channel => channel.status === 'mismatch')
-  const unverified = channels.some(channel => channel.status === 'unverified')
-  const label = mismatch ? '경로 불일치' : unverified ? '확인 필요' : '경로 일치'
+  const label = mismatch ? '경로 불일치' : '경로 일치'
   const className = `partner-preview-sales-channels${mismatch ? ' has-mismatch' : ''}`
   if (summaryOnly) return <div className={className + ' partner-preview-route-status'}>판매경로 · {label}</div>
   return <details className={className}>
     <summary>판매경로 · {label}</summary>
     {channels.map((channel, index) => <div key={index}>
-      <strong>{channel.kind === 'lumpSum' ? '일시불' : '구독'}{channel.period ? ` · ${monthLabel(channel.period)}` : ''}<span>{channel.status === 'eligible' ? '경로 일치' : channel.status === 'mismatch' ? '경로 불일치' : '확인 필요'}</span></strong>
+      <strong>{channel.kind === 'lumpSum' ? '일시불' : '구독'}{channel.period ? ` · ${monthLabel(channel.period)}` : ''}<span>{channel.status === 'mismatch' ? '경로 불일치' : '경로 일치'}</span></strong>
       <dl><div><dt>경로 1</dt><dd>{channel.channel1 || '미확인'}</dd></div><div><dt>경로 2</dt><dd>{channel.channel2 || '미확인'}</dd></div></dl>
     </div>)}
   </details>

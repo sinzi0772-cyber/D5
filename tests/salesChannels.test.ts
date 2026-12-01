@@ -95,7 +95,7 @@ const matchingPeriod = { ...pendingPeriod, channels: [{ channel1: wedding, chann
 const matching = { ...pendingOrderLead, salesRawPeriods: { '2026-10': matchingPeriod } }
 assert.equal(storedSalesChannelStatusFor(matching), 'eligible')
 const missing = { ...pendingOrderLead, salesRawPeriods: { '2026-10': { ...pendingPeriod, channels: undefined } } }
-assert.equal(storedSalesChannelStatusFor(missing), 'unverified')
+assert.equal(storedSalesChannelStatusFor(missing), undefined, 'A missing original path has no binary route result')
 assert.equal(summarizeSalesChannelStatuses(['eligible', undefined]), 'eligible')
 assert.equal(summarizeSalesChannelStatuses(['eligible', 'unverified']), 'unverified')
 assert.equal(summarizeSalesChannelStatuses(['eligible', 'mismatch', 'unverified']), 'mismatch')

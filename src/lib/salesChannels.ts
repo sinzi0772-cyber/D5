@@ -122,6 +122,18 @@ export function getStoredSalesChannels(lead: RouteLead): StoredSalesChannel[] {
   return result
 }
 
+/** Only identifiable, nonzero orders from uploaded RAW can supply a displayed route result. */
+export function getOriginalSalesChannels(lead: Lead): StoredSalesChannel[] {
+  return getStoredSalesChannels(lead).filter(route => {
+    if (!route.period || !isOwnSalesRoute(lead, route.kind) || route.status === 'unverified') return false
+    const periods = route.kind === 'lumpSum' ? lead.salesRawPeriods : lead.subscriptionRawPeriods
+    const hash = periods?.[route.period]?.sourceHash
+    return typeof hash === 'string' && Boolean(hash.trim())
+      && (route.orderCount > 0 || (route.itemCount ?? 0) > 0)
+      && (route.amount === null || route.amount > 1)
+  })
+}
+
 /** A known mismatch wins; incomplete original route data cannot imply a match. */
 export function summarizeSalesChannelStatuses(statuses: readonly (SalesChannelStatus | undefined)[]): SalesChannelStatus | undefined {
   if (statuses.includes('mismatch')) return 'mismatch'
@@ -132,12 +144,6 @@ export function summarizeSalesChannelStatuses(statuses: readonly (SalesChannelSt
 /** Staff list status for actual original routes, including reservations. */
 export function storedSalesChannelStatusFor(lead: Lead): SalesChannelStatus | undefined {
   if (lead.status === '취소') return undefined
-  const supportedRoutes = getStoredSalesChannels(lead).filter(route => {
-    if (!route.period || !isOwnSalesRoute(lead, route.kind)) return false
-    const periods = route.kind === 'lumpSum' ? lead.salesRawPeriods : lead.subscriptionRawPeriods
-    return Boolean(periods?.[route.period]?.sourceHash)
-      && (route.orderCount > 0 || (route.itemCount ?? 0) > 0)
-      && (route.amount === null || route.amount > 1)
-  })
+  const supportedRoutes = getOriginalSalesChannels(lead)
   return summarizeSalesChannelStatuses(supportedRoutes.map(route => route.status))
 }
