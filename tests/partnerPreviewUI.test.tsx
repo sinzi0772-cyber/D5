@@ -111,6 +111,15 @@ const cancelRows = [...cancelMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(match
 assert.match(cancelRows.find(row => row.includes('/ 2345'))!, /<span class="partner-preview-status">일정취소<\/span>/)
 assert.match(cancelRows.find(row => row.includes('/ 3456'))!, /<span class="partner-preview-status">취소<\/span>/)
 assert.match(cancelRows.find(row => row.includes('/ 4567'))!, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/)
+const closedPreviewMarkup = renderToStaticMarkup(<PartnerPreview model={cancelLabels}/>)
+const closedPreviewRow = [...closedPreviewMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].find(match => match[1].includes('/ 4567'))?.[1]
+assert.ok(closedPreviewRow)
+assert.match(closedPreviewRow, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/, 'Closed consultations show dashes in the staff preview too')
+const closedWithoutDateModel = { ...cancelLabels, customers: cancelLabels.customers.map(customer => customer.status === '상담 마감' ? { ...customer, deliveryScheduledDate: null } : customer) }
+const closedWithoutDateMarkup = renderToStaticMarkup(<PartnerPreview model={closedWithoutDateModel} presentation="portal"/>)
+const closedWithoutDateRow = [...closedWithoutDateMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].find(match => match[1].includes('/ 4567'))?.[1]
+assert.ok(closedWithoutDateRow)
+assert.match(closedWithoutDateRow, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/, 'A missing closed schedule is a dash, not pending')
 const invited = buildPartnerPreview([
   { ...rows[0], partnerName: '(주)아이니웨딩네트웍스', invitationCampaign: '2026-11-iniwedding' },
   { ...rows[1], partnerName: '(주)아이니웨딩네트웍스' },

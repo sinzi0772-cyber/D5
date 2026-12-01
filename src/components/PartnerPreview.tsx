@@ -224,7 +224,7 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
         {customers.length > 0 ? <div className="partner-preview-table-scroll"><table aria-label="연결 고객 목록">
           <thead><tr>{customerColumns.map(column => <SortColumn key={column.key} label={column.label} direction={customerSort.key === column.key ? customerSort.direction : null} nextDirection={nextPartnerCustomerSort(customerSort, column.key).direction} onSort={() => setCustomerSort(current => nextPartnerCustomerSort(current, column.key))}/>)}</tr></thead>
           <tbody>{customers.map(customer => {
-            const showSchedule = !isPortal || customer.status !== '상담 마감'
+            const showSchedule = customer.status !== '상담 마감'
             let settlementLabel = '—'
             if (showSchedule) {
               if (customer.basisRequired) settlementLabel = '기준 고객 확인 필요'
