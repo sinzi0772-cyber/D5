@@ -238,7 +238,6 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
               </td>
               <td>{dateLabel(customer.registeredAt)}</td>
               <td><span className={"partner-preview-status" + (customer.status === '구매완료' ? ' completed' : '')}>{partnerCustomerStatus(customer)}</span>
-                {customer.orderStages?.length ? <div className="purchase-order-stages" aria-label="판매 원본 주문상태"><span>주문상태</span>{customer.orderStages.map(stage => <span key={stage} className={'purchase-order-stage ' + (stage === '취소' ? 'canceled' : stage === '확정' ? 'confirmed' : 'pending')}>{stage}</span>)}</div> : null}
               </td>
               <td>{showSchedule ? dateLabel(customer.deliveryScheduledDate) : '—'}</td>
               <td>{settlementLabel}</td>

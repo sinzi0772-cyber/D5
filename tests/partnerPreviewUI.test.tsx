@@ -142,9 +142,8 @@ const orderStagePreview = renderToStaticMarkup(<PartnerPreview model={{ ...order
 const orderStagePortal = renderToStaticMarkup(<PartnerPreview model={{ ...orderStageModel, customers: orderStageModel.customers.map(customer => ({ ...customer, orderStages: [...customer.orderStages] })) }} presentation="portal"/>)
 for (const rendered of [orderStagePreview, orderStagePortal]) {
   assert.match(rendered, /<span class="partner-preview-status">관리중<\/span>/, 'Order stage never replaces the management badge')
-  assert.match(rendered, /aria-label="판매 원본 주문상태"/)
-  assert.match(rendered, /purchase-order-stage pending">예약<\/span>/)
-  assert.match(rendered, /purchase-order-stage canceled">취소<\/span>/)
+  assert.doesNotMatch(rendered, /purchase-order-stages|판매 원본 주문상태/)
+
 }
 const legacyStageModel = { ...model, customers: model.customers.map(({ orderStages: _stages, ...customer }) => customer) }
 assert.doesNotMatch(renderToStaticMarkup(<PartnerPreview model={legacyStageModel}/>), /판매 원본 주문상태/, 'Older partner publications without stages retain their display')
