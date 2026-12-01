@@ -214,7 +214,7 @@ invalid(value => { value.months[1].customers.find((customer: any) => customer.ba
 invalid(value => { value.months[1].customers.find((customer: any) => customer.basisRequired).deliveryScheduledDate = '2026-09-30' })
 invalid(value => { delete value.months[1].customers[0].basisReason })
 const legacy = JSON.parse(JSON.stringify(buildPartnerPublication([lead('legacy')], IWEDDING_PARTNER_ID, publishedAt)))
-for (const model of legacy.months) { delete model.basisRequiredCount; for (const customer of model.customers) { delete customer.basisRequired; delete customer.basisReason; delete customer.salesChannels } }
+for (const model of legacy.months) { delete model.basisRequiredCount; for (const customer of model.customers) { delete customer.basisRequired; delete customer.basisReason; delete customer.salesChannels; delete customer.orderStages } }
 assert.deepEqual(parsePartnerPublication(legacy, IWEDDING_PARTNER_ID), legacy, 'Strict older schema-1 publications remain readable without new confirmation fields')
 const channelLead = lead('route-proof', { purchaseType: '일시불', lumpSumAmount: 100000, subscriptionAmount: undefined })
 channelLead.salesRawPeriods!['2026-09'].channels = [{ channel1: '고객인증서비스(웨딩)', channel2: '웨딩업체연결(수수료지급)', orderCount: 1, amount: 100000 }]
@@ -287,3 +287,26 @@ assert.deepEqual(parsePartnerPublication(empty, IWEDDING_PARTNER_ID), empty)
 assert.throws(() => buildPartnerPublication(Array.from({ length: MAX_PARTNER_PUBLICATION_CUSTOMERS + 1 }, (_, index) => lead(`too-large-${index}`)), IWEDDING_PARTNER_ID, publishedAt), /허용 크기/)
 assert.deepEqual(buildPartnerPublication([...rows, { ...rows[2], lumpSumAmount: 99999999 }], IWEDDING_PARTNER_ID, publishedAt), publication, 'Repeated source document cannot inflate safe publication')
 console.log('partnerPublication tests passed: approved tenant, safe allowlist, linked intake months, immutable fees, strict loader and document size limits')
+
+// Stage metadata is a small optional safe projection; older schema-1 documents
+// remain readable without it, and stage data never carries source identifiers.
+const stagePublication = structuredClone(channelPublication)
+stagePublication.months[0].customers[0].orderStages = ['확정', '예약', '가예약', '출하대기', '취소']
+assert.deepEqual(parsePartnerPublication(stagePublication, IWEDDING_PARTNER_ID), stagePublication)
+for (const stages of [['예약', '예약'], ['비공개 주문'], '예약', null, [1], ['확정', '예약', '가예약', '출하대기', '취소', '확정']]) {
+  const invalidStages = structuredClone(channelPublication)
+  Object.assign(invalidStages.months[0].customers[0], { orderStages: stages })
+  assert.equal(parsePartnerPublication(invalidStages, IWEDDING_PARTNER_ID), null, 'Order stage projection accepts only bounded unique known labels')
+}
+invalid(value => { value.months[1].customers.find((customer: any) => customer.basisRequired).orderStages = ['예약'] })
+const oldStagePublication = structuredClone(channelPublication)
+delete oldStagePublication.months[0].customers[0].orderStages
+assert.deepEqual(parsePartnerPublication(oldStagePublication, IWEDDING_PARTNER_ID), oldStagePublication)
+const reservationSource = { ...channelLead, id: 'reserved-source', status: '관리중' as const,
+  salesRawPeriods: { '2026-09': { ...channelLead.salesRawPeriods!['2026-09'],
+    confirmedOrderCount: 0, confirmedAmount: 0, reservedOrderCount: 1, reservedAmount: 100_000, settlementBasisAmount: 0 } } }
+const reservedPublication = buildPartnerPublication([reservationSource], IWEDDING_PARTNER_ID, publishedAt)
+assert.deepEqual(reservedPublication.months[0].customers[0].orderStages, ['예약'])
+assert.equal(reservedPublication.months[0].customers[0].status, '관리중')
+assert.equal(reservedPublication.months[0].customers[0].expectedCommission, null)
+assert.deepEqual(parsePartnerPublication(reservedPublication, IWEDDING_PARTNER_ID), reservedPublication)

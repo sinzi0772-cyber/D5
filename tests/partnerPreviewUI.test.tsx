@@ -110,16 +110,16 @@ const cancelMarkup = renderToStaticMarkup(<PartnerPreview model={cancelLabels} p
 const cancelRows = [...cancelMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(match => match[1])
 assert.match(cancelRows.find(row => row.includes('/ 2345'))!, /<span class="partner-preview-status">일정취소<\/span>/)
 assert.match(cancelRows.find(row => row.includes('/ 3456'))!, /<span class="partner-preview-status">취소<\/span>/)
-assert.match(cancelRows.find(row => row.includes('/ 4567'))!, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/)
+assert.match(cancelRows.find(row => row.includes('/ 4567'))!, /<span class="partner-preview-status">상담종료<\/span>[\s\S]*?<\/td><td>—<\/td><td>—<\/td>/)
 const closedPreviewMarkup = renderToStaticMarkup(<PartnerPreview model={cancelLabels}/>)
 const closedPreviewRow = [...closedPreviewMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].find(match => match[1].includes('/ 4567'))?.[1]
 assert.ok(closedPreviewRow)
-assert.match(closedPreviewRow, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/, 'Closed consultations show dashes in the staff preview too')
+assert.match(closedPreviewRow, /<span class="partner-preview-status">상담종료<\/span>[\s\S]*?<\/td><td>—<\/td><td>—<\/td>/, 'Closed consultations show dashes in the staff preview too')
 const closedWithoutDateModel = { ...cancelLabels, customers: cancelLabels.customers.map(customer => customer.status === '상담 마감' ? { ...customer, deliveryScheduledDate: null } : customer) }
 const closedWithoutDateMarkup = renderToStaticMarkup(<PartnerPreview model={closedWithoutDateModel} presentation="portal"/>)
 const closedWithoutDateRow = [...closedWithoutDateMarkup.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].find(match => match[1].includes('/ 4567'))?.[1]
 assert.ok(closedWithoutDateRow)
-assert.match(closedWithoutDateRow, /<span class="partner-preview-status">상담종료<\/span><\/td><td>—<\/td><td>—<\/td>/, 'A missing closed schedule is a dash, not pending')
+assert.match(closedWithoutDateRow, /<span class="partner-preview-status">상담종료<\/span>[\s\S]*?<\/td><td>—<\/td><td>—<\/td>/, 'A missing closed schedule is a dash, not pending')
 const invited = buildPartnerPreview([
   { ...rows[0], partnerName: '(주)아이니웨딩네트웍스', invitationCampaign: '2026-11-iniwedding' },
   { ...rows[1], partnerName: '(주)아이니웨딩네트웍스' },
@@ -136,3 +136,15 @@ const noSourceRouteModel = { ...routeModel, customers: [{ ...routeModel.customer
 const noSourceRouteMarkup = renderToStaticMarkup(<PartnerPreview model={noSourceRouteModel}/>)
 assert.doesNotMatch(noSourceRouteMarkup, /판매경로 ·|수기 경로|직원 확인/, 'Unknown/manual-only paths have no invented binary result')
 assert.equal(noSourceRouteModel.customers[0].expectedCommission, routeModel.customers[0].expectedCommission, 'Route display never changes commission')
+
+const orderStageModel = { ...model, customers: [{ ...model.customers[1], orderStages: ['예약', '취소'] as const }] }
+const orderStagePreview = renderToStaticMarkup(<PartnerPreview model={{ ...orderStageModel, customers: orderStageModel.customers.map(customer => ({ ...customer, orderStages: [...customer.orderStages] })) }}/>)
+const orderStagePortal = renderToStaticMarkup(<PartnerPreview model={{ ...orderStageModel, customers: orderStageModel.customers.map(customer => ({ ...customer, orderStages: [...customer.orderStages] })) }} presentation="portal"/>)
+for (const rendered of [orderStagePreview, orderStagePortal]) {
+  assert.match(rendered, /<span class="partner-preview-status">관리중<\/span>/, 'Order stage never replaces the management badge')
+  assert.match(rendered, /aria-label="판매 원본 주문상태"/)
+  assert.match(rendered, /purchase-order-stage pending">예약<\/span>/)
+  assert.match(rendered, /purchase-order-stage canceled">취소<\/span>/)
+}
+const legacyStageModel = { ...model, customers: model.customers.map(({ orderStages: _stages, ...customer }) => customer) }
+assert.doesNotMatch(renderToStaticMarkup(<PartnerPreview model={legacyStageModel}/>), /판매 원본 주문상태/, 'Older partner publications without stages retain their display')

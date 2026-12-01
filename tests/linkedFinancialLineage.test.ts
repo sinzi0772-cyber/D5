@@ -6,7 +6,7 @@ import { leadFromDocument } from '../src/lib/leadDocument.ts'
 import { buildPartnerPreview } from '../src/lib/partnerPreview.ts'
 import { buildPartnerPublication, IWEDDING_PARTNER_ID, IWEDDING_PARTNER_NAME, parsePartnerPublication } from '../src/lib/partnerPublication.ts'
 import { caseBasisFor, financialCaseLeadFor } from '../src/lib/caseBasis.ts'
-import { completedSalesFor, confirmedSalesFor, displayedPurchaseAmountFor, expectedRebateBreakdownFor, expectedRebateFor, financialPendingAmountFor, financialTotalPurchaseAmountFor, totalPurchaseAmountFor } from '../src/lib/salesFinance.ts'
+import { completedSalesFor, confirmedSalesFor, displayedPurchaseAmountFor, expectedRebateBreakdownFor, expectedRebateFor, financialPendingAmountFor, financialTotalPurchaseAmountFor, purchaseOrderStagesFor, totalPurchaseAmountFor } from '../src/lib/salesFinance.ts'
 import type { Lead } from '../src/types.ts'
 const publishedAt = '2026-10-14T01:00:00.000Z'
 const lead = (id: string, changes: Partial<Lead> = {}): Lead => ({
@@ -134,3 +134,38 @@ for (const member of shared) {
 }
 assert.equal(JSON.stringify(shared), before, 'Original A/B RAW, dates, amount fields and source history never mutate during projection')
 console.log('linkedFinancialLineage: one customer/whole basis, no A+B, pending conflicts, chosen RAW/date, privacy and original preservation passed')
+
+const canceledSource: Lead = lead('canceled-source-owner', { caseGroupId: 'canceled-case', caseBasisLeadId: 'canceled-source-alias',
+  purchaseType: '구독', lumpSumAmount: undefined, subscriptionAmount: 100_000,
+  subscriptionRawPeriods: { '2026-11': { period: '2026-11', sourceHash: 'canceled-original', importedAt: publishedAt,
+    itemCount: 0, confirmedItemCount: 0, pendingItemCount: 0, confirmedBasisAmount: 0, pendingBasisAmount: 0,
+    eligibleConfirmedBasisAmount: 0, eligiblePendingBasisAmount: 0, settlementBasisAmount: 0,
+    includedStatuses: ['취소됨'], missingBasisItemCount: 0, rejectedProofItemCount: 0,
+    cancelledItemCount: 1, cancelledBasisAmount: 100_000,
+  } },
+})
+const canceledAlias: Lead = { ...canceledSource, id: 'canceled-source-alias', phoneLast4: '0002', subscriptionSourceId: canceledSource.id, subscriptionRawPeriods: undefined }
+const canceledShared = [canceledSource, canceledAlias]
+const canceledSharedBefore = JSON.stringify(canceledShared)
+const canceledSelection = caseBasisFor(canceledShared)
+assert.equal(canceledSelection.basis?.id, canceledAlias.id, 'Existing explicit personal basis is retained')
+const canceledProjection = financialCaseLeadFor(canceledSelection, canceledShared)!
+assert.equal(expectedRebateFor(canceledProjection), 0, 'A selected stale alias cannot discard cancellation evidence and resurrect a manual fee')
+assert.equal(financialTotalPurchaseAmountFor(canceledProjection), 0)
+assert.deepEqual(purchaseOrderStagesFor(canceledProjection), ['취소'])
+assert.equal(totalPurchaseAmountFor(canceledProjection), 100_000, 'Alias editor values remain preserved')
+assert.equal(JSON.stringify(canceledShared), canceledSharedBefore)
+const mergeCanceled = { ...canceledSource, caseGroupId: 'canceled-merge', caseBasisLeadId: canceledSource.id, caseMergeMemberIds: ['canceled-source-owner', 'valid-cash-owner'] }
+const mergeValid = verified(lead('valid-cash-owner', { caseGroupId: 'canceled-merge', caseBasisLeadId: canceledSource.id,
+  caseMergeMemberIds: ['canceled-source-owner', 'valid-cash-owner'], purchaseType: '일시불', lumpSumAmount: 200_000, subscriptionAmount: undefined }))
+const canceledMergeMembers = [mergeCanceled, mergeValid]
+const canceledMergeBefore = JSON.stringify(canceledMergeMembers)
+const canceledMergeSelection = caseBasisFor(canceledMergeMembers)
+assert.deepEqual(canceledMergeSelection.mergeMemberIds, ['canceled-source-owner', 'valid-cash-owner'])
+const canceledMergeProjection = financialCaseLeadFor(canceledMergeSelection, canceledMergeMembers)!
+assert.equal(expectedRebateFor(canceledMergeProjection), 4_000, 'An explicit merge retains the valid original cash fee and excludes canceled subscription money')
+assert.equal(financialTotalPurchaseAmountFor(canceledMergeProjection), 200_000)
+assert.equal(totalPurchaseAmountFor(canceledMergeProjection), 300_000, 'Merged saved manual scalars stay intact')
+assert.deepEqual(purchaseOrderStagesFor(canceledMergeProjection), ['확정', '취소'])
+assert.equal(JSON.stringify(canceledMergeMembers), canceledMergeBefore)
+console.log('Cancellation lineage: explicit selected alias and full-roster merge preserve original evidence and saved fields passed')

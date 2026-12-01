@@ -58,7 +58,7 @@ assert.equal(direct.customers.find(customer => customer.label.startsWith('김'))
 assert.equal(direct.customers.find(customer => customer.status === '관리중')?.expectedCommission, null)
 assert.equal(direct.customers.find(customer => customer.status === '관리중')?.expectedSettlementMonth, null)
 assert.equal(direct.settlements.reduce((sum, bucket) => sum + bucket.expectedCommission, 0) + direct.undatedExpectedCommission, direct.completedExpectedCommission)
-assert.deepEqual(direct.customers.map(customer => Object.keys(customer).sort()), direct.customers.map(customer => ['key', 'label', 'registeredAt', 'status', 'deliveryScheduledDate', 'expectedCommission', 'expectedSettlementMonth', 'basisRequired', 'basisReason', ...(customer.salesChannels ? ['salesChannels'] : [])].sort()))
+assert.deepEqual(direct.customers.map(customer => Object.keys(customer).sort()), direct.customers.map(customer => ['key', 'label', 'registeredAt', 'status', 'deliveryScheduledDate', 'expectedCommission', 'expectedSettlementMonth', 'basisRequired', 'basisReason', ...(customer.salesChannels ? ['salesChannels'] : []), ...(customer.orderStages ? ['orderStages'] : [])].sort()))
 const serialized = JSON.stringify(direct)
 for (const forbidden of ['lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType', 'salesRawPeriods', 'subscriptionRawPeriods', 'customerName', 'phoneLast4', 'manager', 'memoHistory', 'plannerName', 'note', 'source-김준수', '김준수', '01012340252', '비공개', '7777', '8888']) assert.equal(serialized.includes(forbidden), false, `Do not project ${forbidden}`)
 assert.equal(JSON.stringify(rows), before)
@@ -224,3 +224,16 @@ assert.deepEqual(linkedRouteView(reviewedRouteBasis, foreignSource).salesChannel
 
 assert.equal(JSON.stringify(redactedRoutes).includes('표시하지 않는 원본 경로'), false, 'Foreign selected route evidence is never disclosed')
 console.log('partnerPreview tests passed: exact tenant scope, selected route evidence, no amounts/foreign paths, preserved fees and originals')
+
+const stageSource = lead('stage-reservation', { status: '관리중', subscriptionAmount: undefined, lumpSumAmount: 100_000 })
+stageSource.salesRawPeriods!['2026-09'] = { ...stageSource.salesRawPeriods!['2026-09'],
+  confirmedOrderCount: 0, confirmedAmount: 0, reservedOrderCount: 1, reservedAmount: 100_000, settlementBasisAmount: 0 }
+const stageSourceBefore = JSON.stringify(stageSource)
+const stageCustomer = buildPartnerPreview([stageSource], '(주)다이렉트컴즈', '2026-09').customers[0]
+assert.equal(stageCustomer.status, '관리중', 'Original order stage never replaces the personal management status')
+assert.deepEqual(stageCustomer.orderStages, ['예약'])
+assert.equal(stageCustomer.expectedCommission, null, 'Order stage display cannot turn an active customer into a settled sale')
+assert.equal(JSON.stringify(stageSource), stageSourceBefore)
+assert.equal(family.customers[0].orderStages, undefined, 'A foreign financial basis cannot disclose its order stages')
+const stageManual = { ...stageSource, salesRawPeriods: undefined }
+assert.equal(buildPartnerPreview([stageManual], '(주)다이렉트컴즈', '2026-09').customers[0].orderStages, undefined, 'Manual-only amounts do not invent an original stage')

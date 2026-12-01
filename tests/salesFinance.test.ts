@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { manualCommissionBasisUsedFor, commissionVerificationRequiredFor, completedSalesFor, confirmedSalesFor, expectedLumpSumRebateFor, expectedRebateBreakdownFor, expectedRebateFor, expectedSubscriptionRebateFor, isSubscriptionRebatePartner, purchaseAmountSourceFor, salesRawAmountsFor, totalPurchaseAmountFor } from '../src/lib/salesFinance.ts'
+import type { Lead } from '../src/types.ts'
+import { financialTotalPurchaseAmountFor, purchaseOrderStagesFor, hasOnlyCancelledOrdersFor, manualCommissionBasisUsedFor, commissionVerificationRequiredFor, completedSalesFor, confirmedSalesFor, expectedLumpSumRebateFor, expectedRebateBreakdownFor, expectedRebateFor, expectedSubscriptionRebateFor, isSubscriptionRebatePartner, purchaseAmountSourceFor, salesRawAmountsFor, totalPurchaseAmountFor } from '../src/lib/salesFinance.ts'
 import { getStoredSalesChannels } from '../src/lib/salesChannels'
 import { canonicalPartnerName } from '../src/lib/partners'
 import { leadFromDocument } from '../src/lib/leadDocument'
@@ -209,3 +210,55 @@ assert.equal(expectedRebateFor({ ...manualCashWithRaw, salesRawPeriods: undefine
 assert.equal(expectedRebateFor({ ...zeroSettlement, status: '구매완료', lumpSumAmount: 190_000, subscriptionAmount: 240_000 }), 0, 'A known excluded RAW basis stays zero after an edit')
 
 console.log('salesFinance tests passed')
+
+const canceledSubscriptionEvidence = {
+  period: '2026-11', sourceHash: 'canceled-source', importedAt: '2026-12-01', itemCount: 0,
+  confirmedItemCount: 0, pendingItemCount: 0, confirmedBasisAmount: 0, pendingBasisAmount: 0,
+  settlementBasisAmount: 0, eligibleConfirmedBasisAmount: 0, eligiblePendingBasisAmount: 0,
+  includedStatuses: ['취소됨'], missingBasisItemCount: 0, rejectedProofItemCount: 0,
+  cancelledItemCount: 5, cancelledBasisAmount: 10_023_000,
+}
+const reservationAndCancellation: Lead = {
+  id: 'reservation-cancellation', customerName: '신**', phoneLast4: '0000', registeredAt: '2026-11-07', updatedAt: '2026-12-01',
+  gender: '미입력', visitState: '미정', partnerName: '(주) 아이니웨딩네트웍스', appointmentType: '상담예약(이업종)',
+  status: '관리중', purchaseType: '일시불+구독', lumpSumAmount: 15_887_000, subscriptionAmount: 10_023_000,
+  salesRawPeriods: { '2026-11': {
+    period: '2026-11', sourceHash: 'reservation-source', importedAt: '2026-12-01', orderCount: 14, confirmedOrderCount: 0,
+    reservedOrderCount: 14, confirmedAmount: 0, reservedAmount: 15_887_000, settlementBasisAmount: 0,
+    eligibleConfirmedAmount: 0, eligibleReservedAmount: 15_887_000, returnAmount: 0,
+    completedStatuses: ['예약'],
+  } },
+  subscriptionRawPeriods: { '2026-11': canceledSubscriptionEvidence },
+}
+const preservedCancellation = JSON.stringify(reservationAndCancellation)
+for (const status of ['관리중', '구매완료', '상담 마감', '취소'] as const) {
+  const value = { ...reservationAndCancellation, status }
+  assert.equal(expectedRebateFor(value), 0, 'Known canceled subscription money never revives after a personal customer-status change')
+  assert.equal(financialTotalPurchaseAmountFor(value), 15_887_000, 'Only the uncanceled cash reservation remains in active displayed sale amount')
+  assert.equal(totalPurchaseAmountFor(value), 25_910_000, 'Saved manual purchase amounts remain intact for the editor')
+  assert.deepEqual(purchaseOrderStagesFor(value), ['예약', '취소'], 'Original stages ignore customer status and legacy completedStatuses')
+}
+assert.equal(hasOnlyCancelledOrdersFor(reservationAndCancellation, 'subscription'), true)
+assert.equal(commissionVerificationRequiredFor(reservationAndCancellation), false, 'Proven cancellation does not ask staff to invent a payable basis')
+assert.equal(JSON.stringify(reservationAndCancellation), preservedCancellation)
+const missingCanceledBasis = { ...reservationAndCancellation, subscriptionRawPeriods: { '2026-11': { ...canceledSubscriptionEvidence, cancelledBasisAmount: undefined } } }
+assert.equal(expectedRebateFor({ ...missingCanceledBasis, status: '구매완료' }), 0, 'A canceled count remains exclusion evidence even if the canceled basis is missing')
+const mixedCancelCash: Lead = {
+  ...reservationAndCancellation, status: '구매완료', purchaseType: '일시불', lumpSumAmount: 150_000, subscriptionAmount: undefined, subscriptionRawPeriods: undefined,
+  salesRawPeriods: { '2026-11': { ...reservationAndCancellation.salesRawPeriods!['2026-11'],
+    orderCount: 1, confirmedOrderCount: 1, reservedOrderCount: 0, confirmedAmount: 100_000, reservedAmount: 0,
+    settlementBasisAmount: 100_000, eligibleConfirmedAmount: 100_000, eligibleReservedAmount: 0,
+    cancelledOrderCount: 1, cancelledAmount: 50_000,
+  } },
+}
+assert.equal(expectedRebateFor(mixedCancelCash), 2_000, 'A preserved manual total cannot add a canceled order to an otherwise fully confirmed RAW basis')
+assert.equal(financialTotalPurchaseAmountFor(mixedCancelCash), 100_000)
+assert.equal(confirmedSalesFor(mixedCancelCash), 100_000)
+assert.equal(completedSalesFor(mixedCancelCash), 100_000)
+assert.deepEqual(purchaseOrderStagesFor(mixedCancelCash), ['확정', '취소'])
+assert.deepEqual(purchaseOrderStagesFor({ ...mixedCancelCash, salesRawPeriods: undefined }), [], 'Manual money and customer outcome never invent an order stage')
+const mixedStages = { ...mixedCancelCash, lumpSumAmount: 160_000, salesRawPeriods: { '2026-11': { ...mixedCancelCash.salesRawPeriods!['2026-11'],
+  orderCount: 3, reservedOrderCount: 1, reservedAmount: 50_000, tentativeOrderCount: 1, tentativeAmount: 10_000,
+} } }
+assert.deepEqual(purchaseOrderStagesFor(mixedStages), ['확정', '예약', '가예약', '취소'])
+console.log('Cancellation finance: preserved manual fields, canceled-only and mixed exclusion, missing canceled basis, status changes and factual order stages passed')

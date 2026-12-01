@@ -56,7 +56,7 @@ const highSale = feeLead('high-sale', 10_000, 2_000)
 const highFee = feeLead('high-fee', 5_000, 5_000)
 const feeRows = [highSale, highFee, zero, missing, canceled, coupleA, coupleB]
 const fees = customerPurchaseSummaries(feeRows, feeRows)
-assert.deepEqual([...fees], [['high-sale', { salesAmount: 10_000, commission: 40 }], ['high-fee', { salesAmount: 5_000, commission: 100 }], ['raw-zero', { salesAmount: 0, commission: 0 }]])
+assert.deepEqual([...fees], [['high-sale', { salesAmount: 10_000, commission: 40, orderStages: ['확정'], orderStageGroups: [{kind:'lumpSum',stages:['확정']}] }], ['high-fee', { salesAmount: 5_000, commission: 100, orderStages: ['확정'], orderStageGroups: [{kind:'lumpSum',stages:['확정']}] }], ['raw-zero', { salesAmount: 0, commission: 0, orderStages: [], orderStageGroups: [] }]])
 const orderedFees = (direction: 'asc' | 'desc') => sortCustomerRows(feeRows, new Set(), (a, b) => comparePurchaseAmounts(fees.get(a.id)?.commission ?? null, fees.get(b.id)?.commission ?? null, direction))
   .map(row => row.id)
 assert.deepEqual(orderedFees('desc'), ['high-fee', 'high-sale', 'raw-zero', 'missing', 'couple-a', 'couple-b', 'canceled'])
@@ -78,8 +78,17 @@ assert.deepEqual(registrationRows.map(row => row.id), ['closed', 'visit-canceled
 
 const chosenFeeOwner = { ...highFee, caseGroupId: 'commission-case', caseBasisLeadId: highFee.id }
 const chosenFeeMember = { ...missing, caseGroupId: 'commission-case', caseBasisLeadId: highFee.id }
-assert.deepEqual([...customerPurchaseSummaries([chosenFeeMember], [chosenFeeOwner, chosenFeeMember])], [[missing.id, { salesAmount: 5_000, commission: 100 }]])
+assert.deepEqual([...customerPurchaseSummaries([chosenFeeMember], [chosenFeeOwner, chosenFeeMember])], [[missing.id, { salesAmount: 5_000, commission: 100, orderStages: ['확정'], orderStageGroups: [{kind:'lumpSum',stages:['확정']}] }]])
 const differentPartner = { ...chosenFeeMember, partnerName: '다른 업체' }
 assert.equal(customerPurchaseSummaries([differentPartner], [chosenFeeOwner, differentPartner]).size, 0)
 
 console.log('customerSorting: numeric amounts, missing-last, valid RAW zero and filtered couple totals passed')
+
+const canceledOnlyManual = lead('canceled-order-manual', { status: '구매완료', purchaseType: '일시불', lumpSumAmount: 120_000,
+  salesRawPeriods: { '2026-11': { ...zero.salesRawPeriods!['2026-09'], period: '2026-11',
+    orderCount: 0, confirmedOrderCount: 0, cancelledOrderCount: 1, cancelledAmount: 120_000, settlementBasisAmount: 0,
+  } },
+})
+const canceledSummary = customerPurchaseSummaries([canceledOnlyManual], [canceledOnlyManual]).get(canceledOnlyManual.id)
+assert.deepEqual(canceledSummary, { salesAmount: 0, commission: 0, orderStages: ['취소'], orderStageGroups: [{kind:'lumpSum',stages:['취소']}] }, 'Canceled-only manual money supplies a visible cancellation stage without active purchase values')
+assert.equal(canceledOnlyManual.lumpSumAmount, 120_000)

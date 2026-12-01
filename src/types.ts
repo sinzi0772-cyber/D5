@@ -87,6 +87,9 @@ export interface SalesRawPeriod {
   /** Original order stages remain distinct; these stages count as business sales. */
   completedStatuses?: readonly string[]
   returnAmount: number
+  /** Excluded original cancellations; these amounts never supply active sales or commission. */
+  cancelledOrderCount?: number
+  cancelledAmount?: number
   channels?: readonly SalesChannelSummary[]
 }
 
@@ -113,6 +116,9 @@ export interface SubscriptionRawPeriod {
   missingBasisItemCount: number
   /** Reference count only: rejected proof is included in eligible-route commission. */
   rejectedProofItemCount: number
+  /** Excluded original cancellations, including items whose membership basis is missing. */
+  cancelledItemCount?: number
+  cancelledBasisAmount?: number
   channels?: readonly SalesChannelSummary[]
 }
 

@@ -3,7 +3,7 @@ import { expectedSettlementMonthFor, isValidDeliveryDate } from './commissionSet
 import { deliveryScheduleFor } from './deliverySchedule'
 import { customerDisplayLabel, customerStatusLabel } from './customerDisplay'
 import { canonicalPartnerName } from './partners'
-import { expectedRebateFor } from './salesFinance'
+import { expectedRebateFor, purchaseOrderStagesFor, type PurchaseOrderStage } from './salesFinance'
 import { caseBasisGroupsFor, financialCaseLeadFor, verifiedLinkedOrderRoutesFor } from './caseBasis'
 import { isApprovedSubscriptionReviewPartner } from './salesChannelReview'
 import { SUBSCRIPTION_REVIEW_PARTNERS } from './subscriptionPartners'
@@ -36,6 +36,8 @@ export interface PartnerPreviewCustomer {
   basisRequired?: boolean
   basisReason?: '기준 고객 확인 필요' | null
   salesChannels?: PartnerSalesChannel[]
+  /** Original RAW order stages only; omitted from legacy or unresolved publications. */
+  orderStages?: PurchaseOrderStage[]
 }
 export interface PartnerPreviewSettlement { month: string; expectedCommission: number; customerCount: number }
 export interface PartnerPreviewModel {
@@ -158,11 +160,13 @@ export function buildPartnerPreview(leads: readonly Lead[], partnerName: string,
     const date = required ? null : deliveryScheduleFor(identity)
     const expectedMonth = fee !== null ? expectedSettlementMonthFor({ deliveryScheduledDate: date || undefined }) : null
     const invitationCampaign = invitationCampaignFor(identity.invitationCampaign, partner)
+    const orderStages = !required && financial ? purchaseOrderStagesFor(financial) : []
     result.customers.push({ key: `customer-${index + 1}`, label: customerDisplayLabel(identity), registeredAt: ownDate, status,
       ...(status === '취소' && identity.visitState === '일정취소' ? { visitState: '일정취소' as const } : {}),
       deliveryScheduledDate: date, expectedCommission: fee, expectedSettlementMonth: expectedMonth,
       basisRequired: required, basisReason: required ? '기준 고객 확인 필요' : null,
       ...(salesChannels?.length ? { salesChannels } : {}),
+      ...(orderStages.length ? { orderStages } : {}),
       ...(invitationCampaign ? { invitationCampaign } : {}) })
     // Required/redacted rows retain their own visible status, but no selected
     // tenant basis exists to classify this logical customer. In particular, a

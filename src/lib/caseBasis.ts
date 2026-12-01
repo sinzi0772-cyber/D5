@@ -1,8 +1,8 @@
 import type { Lead, LinkedCashReview } from '../types'
 import { canonicalPartnerName } from './partners'
 import { getStoredSalesChannels } from './salesChannels'
-import { commissionVerificationRequiredFor, completedSalesFor, confirmedSalesFor, financialPendingAmountFor, isSubscriptionRebatePartner, manualCommissionBasisUsedFor, purchaseAmountSourceFor, registerBorrowedPurchaseKinds, registerCaseFinancialProjection, registerLinkedSettlementBasis, reviewedSubscriptionSettlementBasisFor, salesRawAmountsFor, signedCommissionBasisFor, subscriptionRawAmountsFor } from './salesFinance'
-import type { CaseFinancialProjection, PurchaseAmountSource, SalesRawAmounts, SubscriptionRawAmounts } from './salesFinance'
+import { commissionVerificationRequiredFor, completedSalesFor, confirmedSalesFor, financialPendingAmountFor, financialLumpSumAmountFor, financialSubscriptionAmountFor, hasCancelledOrderEvidenceFor, purchaseOrderStagesFor, isSubscriptionRebatePartner, manualCommissionBasisUsedFor, purchaseAmountSourceFor, registerBorrowedPurchaseKinds, registerCaseFinancialProjection, registerLinkedSettlementBasis, reviewedSubscriptionSettlementBasisFor, salesRawAmountsFor, signedCommissionBasisFor, subscriptionRawAmountsFor } from './salesFinance'
+import type { CaseFinancialProjection, PurchaseAmountSource, PurchaseOrderStage, SalesRawAmounts, SubscriptionRawAmounts } from './salesFinance'
 
 export interface CaseBasisSelection {
   status: 'resolved' | 'empty' | 'unresolved'
@@ -163,8 +163,8 @@ function projectedBasis(lead: Lead, members: readonly Lead[]): { lead?: Lead; re
       if (enteredAmount(owner, kind) === undefined && !hasRaw(owner, kind)) return { reason: '공유 금액의 원본 고객에 해당 구매 방식의 입력 근거가 없습니다. 기준 고객을 확인해주세요.' }
       // A stale RAW is not transferred as if it were current evidence. Omitting
       // it retains the approved manual amount without unrelated eligibility.
-      if (kind === 'lumpSum') projected.salesRawPeriods = salesRawAmountsFor(owner).current ? owner.salesRawPeriods : undefined
-      else projected.subscriptionRawPeriods = subscriptionRawAmountsFor(owner).current ? owner.subscriptionRawPeriods : undefined
+      if (kind === 'lumpSum') projected.salesRawPeriods = salesRawAmountsFor(owner).current || hasCancelledOrderEvidenceFor(owner, 'lumpSum') ? owner.salesRawPeriods : undefined
+      else projected.subscriptionRawPeriods = subscriptionRawAmountsFor(owner).current || hasCancelledOrderEvidenceFor(owner, 'subscription') ? owner.subscriptionRawPeriods : undefined
     } else if (id !== undefined && !validId(id)) {
       return { reason: '공유 금액의 기준 고객 정보가 올바르지 않습니다.' }
     }
@@ -201,7 +201,7 @@ function economicSignature(lead: Lead): string {
     cashEvidence, subscriptionEvidence,
     lead.subscriptionSettlementReview?.period && !subscription.current && !manualCommissionBasisUsedFor(lead, 'subscription') ? signedCommissionBasisFor(lead, 'subscription') : 0,
     confirmedSalesFor(lead), completedSalesFor(lead), financialPendingAmountFor(lead),
-    currentRefund,
+    currentRefund, hasCancelledOrderEvidenceFor(lead, 'lumpSum'), hasCancelledOrderEvidenceFor(lead, 'subscription'),
   ])
 }
 
@@ -244,6 +244,9 @@ function mergedProjection(basis: Lead, members: readonly Lead[], ids: readonly s
   const subscriptionRaw: SubscriptionRawAmounts = { current: roots.subscription.length > 0, confirmed: 0, pending: 0, eligibleConfirmed: 0, eligiblePending: 0 }
   const amounts: Record<Kind, number | undefined> = { lumpSum: roots.lumpSum.length ? 0 : undefined, subscription: roots.subscription.length ? 0 : undefined }
   const bases: Record<Kind, number> = { lumpSum: 0, subscription: 0 }
+  const activeAmounts: Record<Kind, number> = { lumpSum: 0, subscription: 0 }
+  const orderStages = new Set<PurchaseOrderStage>()
+  const stagesByKind: Record<Kind, Set<PurchaseOrderStage>> = { lumpSum: new Set(), subscription: new Set() }
   const sourceInfo: Record<Kind, PurchaseAmountSource[]> = { lumpSum: [], subscription: [] }
   let pendingAmount = 0, confirmedSales = 0, completedSales = 0
   let commissionVerificationRequired = false
@@ -268,6 +271,8 @@ function mergedProjection(basis: Lead, members: readonly Lead[], ids: readonly s
     const amount = calculation[amountKey(kind)]!
     amounts[kind] = (amounts[kind] || 0) + amount
     if (!Number.isFinite(amounts[kind]) || amounts[kind]! > Number.MAX_SAFE_INTEGER) return { reason: '합산 구매금액이 올바른 계산 범위를 초과합니다. 원본 금액을 확인해주세요.' }
+    activeAmounts[kind] += kind === 'lumpSum' ? financialLumpSumAmountFor(calculation) : financialSubscriptionAmountFor(calculation)
+    for (const stage of purchaseOrderStagesFor(calculation, kind)) { orderStages.add(stage); stagesByKind[kind].add(stage) }
     sourceInfo[kind].push(purchaseAmountSourceFor(calculation, kind))
     pendingAmount += financialPendingAmountFor(calculation)
     confirmedSales += confirmedSalesFor(calculation)
@@ -297,6 +302,9 @@ function mergedProjection(basis: Lead, members: readonly Lead[], ids: readonly s
       amount: amounts[kind] || 0, rawAmount: rawEntries.length ? rawEntries.reduce((sum, entry) => sum + entry.rawAmount!, 0) : null }
   }
   const totals: CaseFinancialProjection = {
+    activeLumpSumAmount: activeAmounts.lumpSum, activeSubscriptionAmount: activeAmounts.subscription,
+    orderStages: (['확정', '예약', '가예약', '출하대기', '취소'] as const).filter(stage => orderStages.has(stage)),
+    orderStageGroups: kinds.flatMap(kind => stagesByKind[kind].size ? [{ kind, stages: (['확정', '예약', '가예약', '출하대기', '취소'] as const).filter(stage => stagesByKind[kind].has(stage)) }] : []),
     lumpSumBasis: Math.max(0, bases.lumpSum), subscriptionBasis: Math.max(0, bases.subscription), salesRaw, subscriptionRaw,
     pendingAmount, confirmedSales, completedSales, lumpSumSource: summarySource('lumpSum'), subscriptionSource: summarySource('subscription'), manualCommissionKinds, commissionVerificationRequired,
   }

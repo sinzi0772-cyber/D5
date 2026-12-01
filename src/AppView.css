@@ -288,3 +288,11 @@
   .staff-dashboard .exec-controls .exec-status-note { order: 2; justify-content: flex-end; flex-wrap: wrap; width: 100%; gap: 0 8px; }
   .staff-dashboard .exec-kpi:not(.exec-kpi-sales) .exec-kpi-note { display: block; margin: 3px 0 0; }
 }
+.purchase-order-stages{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:5px;font-size:10px;line-height:1.5}
+.purchase-order-stages>span:first-child{color:#7b8783;font-weight:500;margin-right:2px}
+.purchase-order-stage{padding:1px 5px;border-radius:4px;font-weight:600;white-space:nowrap}
+.purchase-order-stage.confirmed{color:#287966;background:#e9f5ef}
+.purchase-order-stage.pending{color:#94601d;background:#fff3df}
+.purchase-order-stage.canceled{color:#777f88;background:#f0f1f3}
+.drawer .purchase-order-stages{margin:0 0 12px}.purchase-order-stage-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px}
+.purchase-order-kind{color:#60766e;font-size:9px;font-weight:500;margin-left:2px}
