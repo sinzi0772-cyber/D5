@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check, ClipboardPaste, X } from 'lucide-react'
+import type { User } from 'firebase/auth'
+import type { RawPasteInput } from '../lib/rawPasteImport'
+import { applyRawPaste, previewRawPaste, RawPasteRequestError, type RawPasteApplied, type RawPastePreview } from '../lib/rawPasteClient'
+import './RawPasteImportDialog.css'
+
+const dispositionLabel: Record<string, string> = { update: '반영 예정', unchanged: '변경 없음', held: '확인 필요', unmatched: '연결 고객 없음', 'out-of-scope': '담당 외' }
+const dispositionOrder: Record<string, number> = { update: 0, held: 1, unchanged: 2, unmatched: 3, 'out-of-scope': 4 }
+const amountLabel = (value?: number) => typeof value === 'number' ? `${value.toLocaleString('ko-KR')}원` : '—'
+
+export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertSession, onClose, onApplied }: {
+  user: User
+  initialMonth: string
+  canManageAll: boolean
+  assertSession: () => void
+  onClose: () => void
+  onApplied: (result: RawPasteApplied) => void
+}) {
+  const [input, setInput] = useState<RawPasteInput>({ kind: 'lumpSum', period: initialMonth, text: '', completeMonth: false })
+  const [preview, setPreview] = useState<RawPastePreview | null>(null)
+  const [busy, setBusy] = useState<'preview' | 'apply' | null>(null)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState<RawPasteApplied | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  const dialog = useRef<HTMLElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const request = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
+  const isApplying = useRef(false)
+  isApplying.current = busy === 'apply'
+
+  useEffect(() => {
+    mounted.current = true
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButton.current?.focus()
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault(); event.stopPropagation()
+        if (!isApplying.current) onClose()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]') ?? [])
+        .filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0)
+      const first = controls[0], last = controls.at(-1)
+      if (!first) { event.preventDefault(); dialog.current?.focus(); return }
+      if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { event.preventDefault(); last?.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', keyDown, true)
+    return () => {
+      mounted.current = false
+      request.current?.abort()
+      document.body.style.overflow = overflow
+      document.removeEventListener('keydown', keyDown, true)
+      if (opener?.isConnected) opener.focus()
+    }
+  }, [onClose])
+
+  const change = (next: Partial<RawPasteInput>) => {
+    setInput(previous => ({ ...previous, ...next }))
+    setPreview(null); setError(''); setShowAll(false)
+  }
+  const run = async (operation: 'preview' | 'apply') => {
+    if (busy || operation === 'apply' && (!preview?.plan.summary.ready || !preview.plan.summary.updated)) return
+    setBusy(operation); setError('')
+    const controller = new AbortController()
+    request.current = controller
+    const timer = window.setTimeout(() => controller.abort(), 55_000)
+    try {
+      if (new TextEncoder().encode(JSON.stringify(input)).length > 3_900_000) throw new Error('붙여넣은 자료가 너무 큽니다. 엑셀에서 필요한 판매 열을 선택해 다시 복사해주세요.')
+      if (operation === 'preview') {
+        const next = await previewRawPaste(user, input, assertSession, controller.signal)
+        if (mounted.current) { setPreview(next); setShowAll(false) }
+      } else if (preview) {
+        const applied = await applyRawPaste(user, input, preview, assertSession, controller.signal)
+        if (mounted.current) {
+          setInput(previous => ({ ...previous, text: '', completeMonth: false })); setPreview(null); setResult(applied)
+          onApplied(applied)
+        }
+      }
+    } catch (caught) {
+      if (!mounted.current) return
+      setError(caught instanceof Error && caught.name !== 'AbortError' ? caught.message : '응답이 지연되고 있습니다. 다시 내용을 확인해주세요.')
+      if (operation === 'apply') setPreview(null)
+      if (caught instanceof RawPasteRequestError && caught.status === 401) setInput(previous => ({ ...previous, text: '' }))
+    } finally {
+      window.clearTimeout(timer)
+      if (mounted.current) setBusy(null)
+      if (request.current === controller) request.current = null
+    }
+  }
+  const summary = preview?.plan.summary
+  const errors = preview?.plan.issues.filter(issue => issue.severity === 'error') ?? []
+  const warnings = preview?.plan.issues.filter(issue => issue.severity !== 'error') ?? []
+  const rows = [...(preview?.plan.rows ?? [])].sort((left, right) => dispositionOrder[left.disposition] - dispositionOrder[right.disposition])
+  const visibleRows = showAll ? rows : rows.slice(0, 30)
+  const ready = Boolean(summary?.ready && summary.updated > 0)
+
+  const modal = <div className="raw-paste-overlay">
+    <button type="button" className="raw-paste-scrim" tabIndex={-1} aria-label="판매자료 업데이트 닫기" disabled={busy === 'apply'} onClick={onClose}/>
+    <section ref={dialog} className="raw-paste-dialog" role="dialog" aria-modal="true" aria-labelledby="raw-paste-title" tabIndex={-1} aria-busy={Boolean(busy)}>
+      <header><div><ClipboardPaste size={20}/><h2 id="raw-paste-title">판매자료 업데이트</h2></div><button ref={closeButton} type="button" aria-label="닫기" disabled={busy === 'apply'} onClick={onClose}><X size={20}/></button></header>
+      <div className="raw-paste-body">
+        {result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.alreadyApplied ? '이미 반영된 자료입니다.' : `${result.changedCount}건을 반영했습니다.`}</h3><p>고객 목록과 업체 예상 수수료에 적용됩니다.</p><button type="button" className="btn secondary" onClick={() => setResult(null)}>다른 자료 업데이트</button></div> : <>
+          <p className="raw-paste-intro">엑셀에서 제목 행을 포함한 월별 전체 자료를 복사해 붙여넣으세요.</p>
+          <div className="raw-paste-options"><label>판매 구분<select aria-label="판매 구분" value={input.kind} disabled={Boolean(busy)} onChange={event => change({ kind: event.target.value as RawPasteInput['kind'] })}><option value="lumpSum">일시불 판매</option><option value="subscription">구독 판매</option></select></label><label>판매월<input aria-label="판매월" type="month" required value={input.period} disabled={Boolean(busy)} onChange={event => change({ period: event.target.value })}/></label><span>{canManageAll ? '전체 연결 고객' : '내 담당 고객만 반영'}</span></div>
+          <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={Boolean(busy)} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={6}/></label>
+          <div className="raw-paste-input-footer"><label><input type="checkbox" checked={Boolean(input.completeMonth)} disabled={Boolean(busy)} onChange={event => change({ completeMonth: event.target.checked })}/>선택한 월의 전체 자료입니다.</label><small>수기금액·메모 유지</small></div>
+          {preview ? <section className="raw-paste-preview" aria-label="반영 미리보기">
+            <div className="raw-paste-counts" role="status"><strong>반영 {summary?.updated ?? 0}건</strong><span>변경 없음 {summary?.unchanged ?? 0}건</span><span>확인 필요 {summary?.held ?? 0}건</span><span>미연결 {summary?.unmatched ?? 0}건</span>{summary?.outOfScope ? <span>담당 외 {summary.outOfScope}건 제외</span> : null}</div>
+            {errors.length ? <ul className="raw-paste-issues">{errors.slice(0, 12).map((issue, index) => <li key={index} className="error">{issue.rowNumber ? `${issue.rowNumber}행 · ` : ''}{issue.message}</li>)}{errors.length > 12 ? <li>외 {errors.length - 12}건 — 원본을 확인해주세요.</li> : null}</ul> : null}
+            {warnings.length ? <details className="raw-paste-warnings"><summary>원본 참고 항목 {warnings.length}건</summary><ul>{warnings.slice(0, 30).map((issue, index) => <li key={index}>{issue.rowNumber ? `${issue.rowNumber}행 · ` : ''}{issue.message}</li>)}{warnings.length > 30 ? <li>외 {warnings.length - 30}건</li> : null}</ul></details> : null}
+            {rows.length ? <><div className="raw-paste-table-scroll"><table><thead><tr><th>고객 / 업체</th><th>기존 전산금액</th><th>붙여넣은 금액</th><th>확인 결과</th></tr></thead><tbody>{visibleRows.map((row, index) => <tr key={`${row.leadId ?? ''}:${index}`}><td><strong>{row.customerName} / {row.phoneLast4}</strong>{row.partnerName ? <small>{row.partnerName}</small> : null}</td><td>{amountLabel(row.previousAmount)}</td><td>{amountLabel(row.newAmount)}</td><td><span className={`raw-paste-disposition ${row.disposition}`}>{dispositionLabel[row.disposition] ?? '확인 필요'}</span>{row.reason ? <small>{row.reason}</small> : null}</td></tr>)}</tbody></table></div>{rows.length > 30 ? <button type="button" className="raw-paste-more" onClick={() => setShowAll(value => !value)}>{showAll ? '접기' : `전체 ${rows.length}건 보기`}</button> : null}</> : null}
+            {!summary?.errorCount && !summary?.updated ? <p className="raw-paste-nochange">반영 가능한 변경이 없습니다.</p> : null}
+          </section> : null}
+        </>}
+        {error ? <p className="raw-paste-error" role="alert">{error}</p> : null}
+      </div>
+      <footer><button type="button" className="btn secondary" disabled={busy === 'apply'} onClick={onClose}>{result ? '닫기' : '취소'}</button>{!result ? <><button type="button" className="btn secondary" disabled={Boolean(busy) || !input.text.trim() || !input.period || !input.completeMonth} onClick={() => void run('preview')}>{busy === 'preview' ? '확인 중…' : '내용 확인'}</button>{preview ? <button type="button" className="btn primary" disabled={Boolean(busy) || !ready} onClick={() => void run('apply')}>{busy === 'apply' ? '반영 중…' : `${summary?.updated ?? 0}건 반영`}</button> : null}</> : null}</footer>
+    </section>
+  </div>
+  return typeof document === 'undefined' ? modal : createPortal(modal, document.body)
+}

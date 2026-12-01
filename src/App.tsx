@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight, Building2, Check, CircleHelp, Clock3, Eye, EyeOff,
-  LogOut, Menu, MoreHorizontal, Plus, Search,
+  ClipboardPaste, LogOut, Menu, MoreHorizontal, Plus, Search,
   Settings, Sparkles, UserRound, UsersRound, X,
 } from 'lucide-react'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, updatePassword, type User } from 'firebase/auth'
@@ -15,6 +15,7 @@ import { PartnerPortal } from './components/PartnerPortal'
 import { PartnerAccountsDialog } from './components/PartnerAccountsDialog'
 import { SettlementGuideModal } from './components/SettlementGuideModal'
 import { UpdateHistoryModal } from './components/UpdateHistoryModal'
+import { RawPasteImportDialog } from './components/RawPasteImportDialog'
 import { NOVEMBER_D5_APPOINTMENTS_THROUGH } from './data/updateHistory'
 import { CaseMergeChoiceModal, type CaseMergeChoice } from './components/CaseMergeChoiceModal'
 import { CaseGroupSummary } from './components/CaseGroupSummary'
@@ -281,6 +282,8 @@ export default function App() {
   const [settlementGuideOpen, setSettlementGuideOpen] = useState(false)
   const [partnerAccountsOpen, setPartnerAccountsOpen] = useState(false)
   const closePartnerAccounts = useCallback(() => setPartnerAccountsOpen(false), [])
+  const [rawPasteOpen, setRawPasteOpen] = useState(false)
+  const closeRawPaste = useCallback(() => setRawPasteOpen(false), [])
   const [updateHistoryOpen, setUpdateHistoryOpen] = useState(false)
   const closeUpdateHistory = useCallback(() => setUpdateHistoryOpen(false), [])
   const [salesReviewOpen, setSalesReviewOpen] = useState(false)
@@ -298,7 +301,7 @@ export default function App() {
   const salesReviewCards = useMemo(() => salesReviewReady && currentUser
     ? groupSalesChannelReviewItems(getSalesChannelReviewItems(leads, { role: currentUser.role, employeeNo: currentUser.loginId, displayName: currentUser.name }, subscriptionReviewPartners))
     : [], [salesReviewReady, leads, currentUser?.role, currentUser?.loginId, currentUser?.name])
-  useEffect(() => { setSalesReviewOpen(false); setSalesReviewShownSession(''); setUpdateHistoryOpen(false); setPartnerAccountsOpen(false) }, [sessionKey])
+  useEffect(() => { setSalesReviewOpen(false); setSalesReviewShownSession(''); setUpdateHistoryOpen(false); setPartnerAccountsOpen(false); setRawPasteOpen(false) }, [sessionKey])
   useEffect(() => {
     if (!salesReviewReady || !salesReviewCards.length) { setSalesReviewOpen(false); return }
     if (salesReviewShownSession !== sessionKey) { setSalesReviewOpen(true); setSalesReviewShownSession(sessionKey) }
@@ -844,7 +847,7 @@ export default function App() {
 
     <main>
       <section className={"content" + (isPartnerPreview ? "" : " staff-dashboard")}>
-        <div className="page-heading"><div>{isDemoMode&&<div className="demo-notice"><span>DEMO</span><strong>데모 모드</strong><p>표시된 고객은 예시 데이터이며 변경사항은 운영 DB에 저장되지 않습니다.</p></div>}<p className="eyebrow">PARTNER REFERRAL CRM</p><h1>{isPartnerPreview ? '연결 고객, 한눈에.' : '제휴 고객 대시보드'}</h1></div><div className="heading-actions">{!isPartnerPreview && salesReviewReady && salesReviewCards.length > 0 ? <button type="button" className="btn sales-review-open" aria-haspopup="dialog" aria-expanded={salesReviewOpen} onClick={() => setSalesReviewOpen(true)}>판매경로 점검 {salesReviewCards.length}개</button> : null}{canViewPartnerAccounts && !isPartnerPreview ? <button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={partnerAccountsOpen} onClick={() => setPartnerAccountsOpen(true)}><Building2 size={16}/>업체 계정</button> : null}<button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={updateHistoryOpen} onClick={() => setUpdateHistoryOpen(true)}><Clock3 size={16}/>업데이트 내역</button><button type="button" className="btn guide-button" aria-haspopup="dialog" aria-expanded={settlementGuideOpen} onClick={()=>setSettlementGuideOpen(true)}><CircleHelp size={16}/>제휴·정산 안내</button>{canManageAll && !isPartnerPreview ? <button className="btn primary" onClick={() => { setActive(blankLead()); setCreating(true); setOpenMemoOnDrawer(false) }}><Plus size={18}/>신규 고객 등록</button> : null}{isFirebaseConfigured&&<button className="btn secondary" onClick={()=>auth&&signOut(auth)}><LogOut size={16}/>로그아웃</button>}</div></div>
+        <div className="page-heading"><div>{isDemoMode&&<div className="demo-notice"><span>DEMO</span><strong>데모 모드</strong><p>표시된 고객은 예시 데이터이며 변경사항은 운영 DB에 저장되지 않습니다.</p></div>}<p className="eyebrow">PARTNER REFERRAL CRM</p><h1>{isPartnerPreview ? '연결 고객, 한눈에.' : '제휴 고객 대시보드'}</h1></div><div className="heading-actions">{!isPartnerPreview && salesReviewReady && salesReviewCards.length > 0 ? <button type="button" className="btn sales-review-open" aria-haspopup="dialog" aria-expanded={salesReviewOpen} onClick={() => setSalesReviewOpen(true)}>판매경로 점검 {salesReviewCards.length}개</button> : null}{canViewPartnerAccounts && !isPartnerPreview ? <button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={partnerAccountsOpen} onClick={() => setPartnerAccountsOpen(true)}><Building2 size={16}/>업체 계정</button> : null}{!isPartnerPreview && !isDemoMode && canPreviewPartner(currentUser.role) ? <button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={rawPasteOpen} disabled={!serverConfirmed || Boolean(dataError)} onClick={() => { setSalesReviewOpen(false); setRawPasteOpen(true) }}><ClipboardPaste size={16}/>판매자료 업데이트</button> : null}<button type="button" className="btn secondary" aria-haspopup="dialog" aria-expanded={updateHistoryOpen} onClick={() => setUpdateHistoryOpen(true)}><Clock3 size={16}/>업데이트 내역</button><button type="button" className="btn guide-button" aria-haspopup="dialog" aria-expanded={settlementGuideOpen} onClick={()=>setSettlementGuideOpen(true)}><CircleHelp size={16}/>제휴·정산 안내</button>{canManageAll && !isPartnerPreview ? <button className="btn primary" onClick={() => { setActive(blankLead()); setCreating(true); setOpenMemoOnDrawer(false) }}><Plus size={18}/>신규 고객 등록</button> : null}{isFirebaseConfigured&&<button className="btn secondary" onClick={()=>auth&&signOut(auth)}><LogOut size={16}/>로그아웃</button>}</div></div>
 
         {dataError&&<div className="data-alert"><CircleHelp size={18}/><div><strong>데이터를 불러오지 못했습니다.</strong><span>{dataError}</span></div><button onClick={()=>window.location.reload()}>다시 시도</button></div>}
 
@@ -931,8 +934,9 @@ export default function App() {
       onClose={() => { setActive(null); setCreating(false); setOpenMemoOnDrawer(false); setOpenSalesRouteLeadId('') }} onSave={saveLead} onUnlink={unlinkCase} remoteChanged={!creating && Boolean(leads.find(item => item.id === active.id && (item.updatedAt !== active.updatedAt || item.caseGroupId !== active.caseGroupId || rawRevisionFor(item) !== rawRevisionFor(active) || assignmentRevisionFor(item) !== assignmentRevisionFor(active) || memoHistoryRevisionFor(item) !== memoHistoryRevisionFor(active))))}/>}
     {settlementGuideOpen ? <SettlementGuideModal audience={isPartnerPreview ? 'partner' : 'staff'} onClose={closeSettlementGuide}/> : null}
     {canViewPartnerAccounts && !isPartnerPreview && partnerAccountsOpen ? <PartnerAccountsDialog onClose={closePartnerAccounts}/> : null}
+    {!isPartnerPreview && rawPasteOpen && auth?.currentUser?.uid === currentUser.id && canPreviewPartner(currentUser.role) ? <RawPasteImportDialog key={sessionKey} user={auth.currentUser} initialMonth={intakeMonth} canManageAll={canManageAll} onClose={closeRawPaste} assertSession={() => { if (latestSessionKey.current !== sessionKey || auth?.currentUser?.uid !== currentUser.id) throw new Error('로그인 정보가 변경되었습니다. 다시 로그인해주세요.') }} onApplied={result => notify(result.alreadyApplied ? '이미 반영된 판매자료입니다.' : `판매자료 ${result.changedCount}건을 반영했습니다.`)}/> : null}
     {updateHistoryOpen ? <UpdateHistoryModal onClose={closeUpdateHistory}/> : null}
-    {salesReviewOpen && !updateHistoryOpen && !partnerAccountsOpen && salesReviewShownSession === sessionKey && salesReviewReady && salesReviewCards.length > 0 ? <SalesChannelReviewModal cards={salesReviewCards} onClose={closeSalesReview} onSelectLead={leadId => { const lead = leads.find(item => item.id === leadId); if (!lead) return; setSalesReviewOpen(false); setActive(lead); setOpenSalesRouteLeadId(lead.id); setCreating(false); setOpenMemoOnDrawer(false) }}/> : null}
+    {salesReviewOpen && !rawPasteOpen && !updateHistoryOpen && !partnerAccountsOpen && salesReviewShownSession === sessionKey && salesReviewReady && salesReviewCards.length > 0 ? <SalesChannelReviewModal cards={salesReviewCards} onClose={closeSalesReview} onSelectLead={leadId => { const lead = leads.find(item => item.id === leadId); if (!lead) return; setSalesReviewOpen(false); setActive(lead); setOpenSalesRouteLeadId(lead.id); setCreating(false); setOpenMemoOnDrawer(false) }}/> : null}
     {!isPartnerPreview && toast ? <div className="toast"><Check size={17}/>{toast}</div> : null}
   </div>
 }

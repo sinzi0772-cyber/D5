@@ -1,0 +1,234 @@
+import { createHash } from 'node:crypto'
+import { buildRawPastePlan, type RawPasteInput, type RawPastePlan } from '../../src/lib/rawPasteImport'
+import { leadFromDocument } from '../../src/lib/leadDocument'
+import { caseBasisFor } from '../../src/lib/caseBasis'
+import { customerIdentityKey } from '../../src/lib/salesRaw'
+import { isFinancialOwnerFor, lumpSumAmountFor, purchaseAmountSourceFor, subscriptionAmountFor } from '../../src/lib/salesFinance'
+import { canonicalPartnerName } from '../../src/lib/partners'
+import { PARTNER_ACCOUNTS } from '../../src/lib/partnerIdentity'
+import { buildPartnerPublication } from '../../src/lib/partnerPublication'
+import { normalizeLoginId } from '../../src/lib/loginIdentity'
+import type { Lead } from '../../src/types'
+import { CaseSharingIdentityError, getCaseSharingAccessToken, verifyFirebaseIdToken } from '../case-sharing/identity'
+import { createRawImportStore, isRawImportProfile, RawImportStoreError, type RawImportActor, type RawImportDocument, type RawImportStore } from './firestore'
+
+const maxBytes = 4_000_000
+const maxChanges = 450
+const confirmationLifetimeMs = 30 * 60 * 1000
+const globalRoles = ['admin', 'store_manager', 'assistant_manager']
+type Data = Record<string, unknown>
+type ImportRequest = { operation: 'check' } | { operation: 'preview'; input: RawPasteInput }
+  | { operation: 'apply'; input: RawPasteInput; digest: string; previewAt: string }
+export interface RawImportDependencies {
+  verifyToken(token: string): Promise<{ uid: string; email: string }>
+  accessToken(oidcToken: string): Promise<string>
+  store(token: string): RawImportStore
+  now(): string
+}
+const defaults: RawImportDependencies = {
+  verifyToken: verifyFirebaseIdToken, accessToken: getCaseSharingAccessToken,
+  store: createRawImportStore, now: () => new Date().toISOString(),
+}
+const record = (value: unknown): value is Data => value !== null && typeof value === 'object' && !Array.isArray(value)
+const only = (value: Data, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key))
+const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex')
+const validIso = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+  && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value
+function json(body: object, status = 200) { return Response.json(body, { status, headers: { 'cache-control': 'no-store' } }) }
+function failure(status: number, code: string, message: string) { return json({ code, message }, status) }
+export class RawImportRequestError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); this.name = 'RawImportRequestError' }
+}
+function parsedRequest(value: unknown): ImportRequest | null {
+  if (!record(value)) return null
+  if (value.operation === 'check') return only(value, ['operation']) ? { operation: 'check' } : null
+  if (!['preview', 'apply'].includes(String(value.operation)) || !record(value.input)
+    || !only(value.input, ['kind', 'period', 'text', 'completeMonth'])) return null
+  const input = value.input
+  if (!['lumpSum', 'subscription'].includes(String(input.kind)) || typeof input.period !== 'string'
+    || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(input.period) || typeof input.text !== 'string' || !input.text.trim()
+    || typeof input.completeMonth !== 'boolean' || Buffer.byteLength(input.text, 'utf8') > maxBytes) return null
+  if (value.operation === 'preview') return only(value, ['operation', 'input']) ? value as unknown as ImportRequest : null
+  return only(value, ['operation', 'input', 'digest', 'previewAt']) && typeof value.digest === 'string'
+    && /^[a-f0-9]{64}$/.test(value.digest) && validIso(value.previewAt) ? value as unknown as ImportRequest : null
+}
+function inputHashFor(input: RawPasteInput) {
+  return sha256(JSON.stringify({ kind: input.kind, period: input.period, text: input.text, completeMonth: input.completeMonth }))
+}
+function confirmationFor(actor: RawImportActor, inputHash: string, previewAt: string, documents: RawImportDocument[]) {
+  const revisions = documents.map(({ id, updateTime }) => [id, updateTime]).sort((a, b) => a[0].localeCompare(b[0], 'en'))
+  return sha256(JSON.stringify({ version: 1, actor, inputHash, previewAt, revisions }))
+}
+function scopedPreview(plan: RawPastePlan, leads: Lead[], actor: RawImportActor) {
+  const canManageAll = globalRoles.includes(actor.role)
+  const ownedIds = new Set(leads.filter(lead => lead.managerEmployeeNo === actor.employeeNo).map(lead => lead.id))
+  const rows = canManageAll ? plan.rows : plan.rows.filter(row => row.disposition !== 'out-of-scope' && (!row.leadId || ownedIds.has(row.leadId)))
+    .map(row => row.leadId ? row : { customerName: row.customerName, phoneLast4: row.phoneLast4, disposition: row.disposition, reason: row.reason })
+  return { summary: plan.summary, rows, issues: plan.issues }
+}
+function assertDerivedMoneyPatches(patches: { leadId: string; fields: Data }[], leads: Lead[], documents: RawImportDocument[], input: RawPasteInput) {
+  const byId = new Map(leads.map(lead => [lead.id, lead]))
+  const dataById = new Map(documents.map(document => [document.id, document.data]))
+  const patchById = new Map(patches.map(patch => [patch.leadId, patch.fields]))
+  const selected = input.kind === 'lumpSum' ? 'lumpSumAmount' : 'subscriptionAmount'
+  const opposite = input.kind === 'lumpSum' ? 'subscriptionAmount' : 'lumpSumAmount'
+  const sourceKey = input.kind === 'lumpSum' ? 'lumpSumSourceId' : 'subscriptionSourceId'
+  const oppositeType = input.kind === 'lumpSum' ? '구독' : '일시불'
+  const moneyFields = ['lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType']
+  const fail: () => never = () => { throw new RawImportRequestError(409, 'IMPORT_MANUAL_AMOUNT_PROTECTED', '기존 수기금액과 묶음 금액 기준을 확인한 뒤 다시 반영해주세요.') }
+  for (const patch of patches) {
+    if (!Object.keys(patch.fields).some(key => moneyFields.includes(key))) continue
+    const lead = byId.get(patch.leadId)!, fields = patch.fields
+    if (purchaseAmountSourceFor(lead, input.kind).kind === 'manual') fail()
+    const next = { ...lead, ...fields } as Lead
+    const derivedAmount = purchaseAmountSourceFor(next, input.kind).rawAmount
+    if (typeof derivedAmount !== 'number' || !Number.isSafeInteger(derivedAmount) || derivedAmount < 0
+      || (input.kind === 'lumpSum' ? lumpSumAmountFor(next) : subscriptionAmountFor(next)) !== derivedAmount
+      || selected in fields && fields[selected] !== derivedAmount) fail()
+    const otherAmount = input.kind === 'lumpSum' ? subscriptionAmountFor(lead) : lumpSumAmountFor(lead)
+    const definedOther = typeof lead[opposite] === 'number' || lead.purchaseType === oppositeType && typeof lead.purchaseAmount === 'number'
+    const expectedType = definedOther ? '일시불+구독' : input.kind === 'lumpSum' ? '일시불' : '구독'
+    if ('purchaseAmount' in fields && fields.purchaseAmount !== derivedAmount + otherAmount || 'purchaseType' in fields && fields.purchaseType !== expectedType) fail()
+    if (opposite in fields) {
+      const original = dataById.get(lead.id)!
+      if (original[opposite] !== undefined || original.purchaseType !== oppositeType || typeof original.purchaseAmount !== 'number'
+        || fields[opposite] !== otherAmount || original.purchaseAmount !== otherAmount) fail()
+    }
+    const members = lead.caseGroupId ? leads.filter(member => member.caseGroupId === lead.caseGroupId) : []
+    const before = caseBasisFor(members), after = caseBasisFor(members.map(member => ({ ...member, ...patchById.get(member.id) } as Lead)))
+    if (lead.caseGroupId && (before.status !== 'resolved' || after.status !== 'resolved' || !before.basis || after.basis?.id !== before.basis.id
+      || JSON.stringify(before.mergeMemberIds) !== JSON.stringify(after.mergeMemberIds)
+      || members.some(member => canonicalPartnerName(member.partnerName) !== canonicalPartnerName(lead.partnerName)))) fail()
+    if (!isFinancialOwnerFor(lead, input.kind)) {
+      if (!lead.caseGroupId) fail()
+      const ownerId = lead[sourceKey] || lead.id, owner = byId.get(ownerId), ownerFields = patchById.get(ownerId)
+      const basisOwnerId = before.basis?.[sourceKey] || before.basis?.id
+      if (before.status !== 'resolved' || after.status !== 'resolved' || !before.basis || after.basis?.id !== before.basis.id
+        || JSON.stringify(before.mergeMemberIds) !== JSON.stringify(after.mergeMemberIds) || basisOwnerId !== ownerId
+        || !owner || !ownerFields || (input.kind === 'lumpSum' ? lumpSumAmountFor({ ...owner, ...ownerFields } as Lead) : subscriptionAmountFor({ ...owner, ...ownerFields } as Lead)) !== derivedAmount || owner.caseGroupId !== lead.caseGroupId
+        || owner[sourceKey] && owner[sourceKey] !== owner.id
+        || customerIdentityKey(owner.customerName, owner.phoneLast4) !== customerIdentityKey(lead.customerName, lead.phoneLast4)
+        || canonicalPartnerName(owner.partnerName) !== canonicalPartnerName(lead.partnerName)
+        || members.some(member => member.caseBasisLeadId !== before.basis!.id)
+        || purchaseAmountSourceFor(owner, input.kind).kind === 'manual') fail()
+    }
+  }
+}
+function checkedPatches(plan: RawPastePlan, leads: Lead[], documents: RawImportDocument[], actor: RawImportActor, input: RawPasteInput) {
+  const byId = new Map(leads.map(lead => [lead.id, lead]))
+  const dataById = new Map(documents.map(document => [document.id, document.data]))
+  const seen = new Set<string>()
+  if (plan.patches.length > maxChanges) throw new RawImportRequestError(413, 'IMPORT_TOO_MANY_CHANGES', '반영할 고객이 너무 많습니다. 자료를 나누어 확인해주세요.')
+  const patches = plan.patches.map(patch => {
+    const lead = byId.get(patch.leadId)
+    const field = input.kind === 'lumpSum' ? 'salesRawPeriods' : 'subscriptionRawPeriods'
+    if (!lead || seen.has(lead.id) || !globalRoles.includes(actor.role) && lead.managerEmployeeNo !== actor.employeeNo
+      || Object.keys(patch.fields).some(key => ![field, 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType'].includes(key)) || !record(patch.fields[field])) {
+      throw new RawImportRequestError(403, 'IMPORT_SCOPE_CHANGED', '반영 대상이나 담당자가 변경되었습니다. 다시 확인해주세요.')
+    }
+    seen.add(lead.id)
+    const periods = patch.fields[field] as Record<string, unknown>
+    const previous = lead[field] ?? {}
+    const keys = new Set([...Object.keys(periods), ...Object.keys(previous)])
+    if ([...keys].some(key => key !== input.period && JSON.stringify(periods[key]) !== JSON.stringify(previous[key]))) {
+      throw new RawImportRequestError(409, 'IMPORT_INVALID_PERIOD', '선택한 월 이외의 자료는 변경할 수 없습니다.')
+    }
+    const fields: Data = { ...patch.fields }
+    const original = dataById.get(lead.id)!
+    const opposite = input.kind === 'lumpSum' ? 'subscriptionAmount' : 'lumpSumAmount'
+    const oppositeType = input.kind === 'lumpSum' ? '구독' : '일시불'
+    // The shared document mapper exposes legacy single-method totals as an
+    // in-memory explicit amount. Materialize that exact preserved fallback
+    // before changing the stored purchase type to two methods.
+    if (fields.purchaseType && fields.purchaseType !== original.purchaseType && original[opposite] === undefined
+      && original.purchaseType === oppositeType && typeof original.purchaseAmount === 'number'
+      && Number.isSafeInteger(original.purchaseAmount) && original.purchaseAmount >= 0) fields[opposite] = original.purchaseAmount
+    return { leadId: lead.id, fields }
+  })
+  assertDerivedMoneyPatches(patches, leads, documents, input)
+  return patches
+}
+
+export async function handleRawImport(request: Request, overrides: Partial<RawImportDependencies> = {}): Promise<Response> {
+  if (request.method !== 'POST') return failure(405, 'INVALID_METHOD', '요청 방식을 확인해주세요.')
+  const token = request.headers.get('authorization')?.match(/^Bearer ([\w.-]{1,8192})$/i)?.[1]
+  if (!token) return failure(401, 'INVALID_AUTH', '다시 로그인한 뒤 확인해주세요.')
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return failure(415, 'INVALID_REQUEST', '붙여넣은 자료를 다시 확인해주세요.')
+  const length = request.headers.get('content-length')
+  if (length && Number(length) > maxBytes) return failure(413, 'IMPORT_TOO_LARGE', '자료가 너무 큽니다. 4MB 이하로 나누어 붙여넣어주세요.')
+  const deps = { ...defaults, ...overrides }
+  try {
+    let value: unknown
+    try {
+      const text = await request.text()
+      if (Buffer.byteLength(text, 'utf8') > maxBytes) return failure(413, 'IMPORT_TOO_LARGE', '자료가 너무 큽니다. 4MB 이하로 나누어 붙여넣어주세요.')
+      value = JSON.parse(text)
+    } catch { return failure(400, 'INVALID_REQUEST', '붙여넣은 자료를 다시 확인해주세요.') }
+    const payload = parsedRequest(value)
+    if (!payload) return failure(400, 'INVALID_REQUEST', '자료 종류, 월, 제목 행을 포함한 붙여넣기 내용을 확인해주세요.')
+    const { uid, email } = await deps.verifyToken(token)
+    const employeeNo = email.endsWith('@d5.local') ? normalizeLoginId(email.slice(0, -9)) : ''
+    if (!employeeNo || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return failure(403, 'IMPORT_FORBIDDEN', '직원 계정으로 로그인해주세요.')
+    const accessToken = await deps.accessToken(request.headers.get('x-vercel-oidc-token') ?? '')
+    const store = deps.store(accessToken)
+    const now = deps.now()
+    if (!validIso(now)) throw new Error('Invalid server time')
+    return await store.transaction(async tx => {
+      const profile = await tx.getProfile(uid)
+      if (!isRawImportProfile(profile, employeeNo)) throw new RawImportRequestError(403, 'IMPORT_FORBIDDEN', '판매 자료를 반영할 권한이 없습니다.')
+      const actor: RawImportActor = { uid, employeeNo, role: profile.role }
+      const canManageAll = globalRoles.includes(actor.role)
+      if (payload.operation === 'check') return json({ ready: true, scope: canManageAll ? 'all' : 'assigned' })
+      const inputHash = inputHashFor(payload.input)
+      const previewAt = payload.operation === 'preview' ? now : payload.previewAt
+      if (payload.operation === 'apply' && (Date.parse(now) - Date.parse(previewAt) > confirmationLifetimeMs || Date.parse(previewAt) > Date.parse(now) + 60_000)) {
+        throw new RawImportRequestError(409, 'IMPORT_PREVIEW_EXPIRED', '확인한 자료가 오래되었습니다. 다시 미리보기를 확인해주세요.')
+      }
+      const importId = payload.operation === 'apply' ? sha256(uid + ':' + payload.digest) : null
+      if (importId) {
+        const previous = await tx.getImport(importId)
+        if (previous) {
+          if (previous.actorUid !== uid || previous.inputHash !== inputHash || previous.previewAt !== previewAt) {
+            throw new RawImportRequestError(409, 'IMPORT_CONFIRMATION_CHANGED', '미리보기와 반영 자료가 다릅니다. 다시 확인해주세요.')
+          }
+          return json({ changedCount: previous.changedCount, changedDocumentCount: previous.changedDocumentCount, publicationCount: previous.publicationCount, alreadyApplied: true })
+        }
+      }
+      const documents = await tx.listLeads()
+      const leads = documents.map(({ id, data }) => leadFromDocument(id, data))
+      const digest = confirmationFor(actor, inputHash, previewAt, documents)
+      if (payload.operation === 'apply' && digest !== payload.digest) throw new RawImportRequestError(409, 'IMPORT_CUSTOMERS_CHANGED', '확인한 뒤 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
+      const plan = buildRawPastePlan(payload.input, leads, { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo })
+      const patches = checkedPatches(plan, leads, documents, actor, payload.input)
+      if (payload.operation === 'preview') return json({ plan: scopedPreview(plan, leads, actor), digest, previewAt })
+      if (plan.issues.some(issue => issue.blocking) || !plan.summary.ready) throw new RawImportRequestError(409, 'IMPORT_HAS_ERRORS', '자료의 확인 항목을 수정한 뒤 다시 반영해주세요.')
+      if (!patches.length) return json({ changedCount: 0, changedDocumentCount: 0, publicationCount: 0, alreadyApplied: false })
+      const changedPartners = new Set(patches.map(({ leadId }) => canonicalPartnerName(leads.find(lead => lead.id === leadId)!.partnerName)))
+      const changed = new Map(patches.map(patch => [patch.leadId, patch.fields]))
+      const nextLeads = leads.map(lead => changed.has(lead.id) ? { ...lead, ...changed.get(lead.id) } as Lead : lead)
+      const publications = Object.values(PARTNER_ACCOUNTS).filter(partner => changedPartners.has(canonicalPartnerName(partner.partnerName)))
+        .map(partner => ({ partnerId: partner.partnerId, publication: buildPartnerPublication(nextLeads, partner.partnerId, now) }))
+      // Read publication preconditions before staging any write. Profile and all
+      // referral revisions belong to this same serializable transaction.
+      await Promise.all(publications.map(async ({ partnerId }) => {
+        const previous = await tx.getPublication(partnerId)
+        if (typeof previous?.schemaVersion === 'number' && previous.schemaVersion > 2) throw new RawImportRequestError(409, 'IMPORT_PUBLICATION_VERSION', '업체 화면 버전이 변경되었습니다. 새로고침 후 다시 확인해주세요.')
+      }))
+      for (const patch of patches) tx.updateLead(patch.leadId, patch.fields)
+      for (const { partnerId, publication } of publications) tx.setPublication(partnerId, publication as unknown as Data)
+      tx.createImport(importId!, { actorUid: uid, employeeNo, role: actor.role, kind: payload.input.kind, period: payload.input.period,
+        sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length, publicationCount: publications.length })
+      return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length, publicationCount: publications.length, alreadyApplied: false })
+    })
+  } catch (error) {
+    if (error instanceof RawImportRequestError) return failure(error.status, error.code, error.message)
+    if (error instanceof CaseSharingIdentityError && error.code === 'INVALID_AUTH') return failure(401, 'INVALID_AUTH', '다시 로그인한 뒤 확인해주세요.')
+    if (error instanceof RawImportStoreError && ['ABORTED', 'FAILED_PRECONDITION', 'DOCUMENT_CHANGED'].includes(error.code)) {
+      return failure(409, 'IMPORT_CUSTOMERS_CHANGED', '저장 중 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
+    }
+    if (error instanceof RawImportStoreError && error.status === 413) return failure(413, error.code, '반영할 자료가 너무 많습니다. 자료를 나누어 확인해주세요.')
+    // Never log source text, request payloads, tokens or customer documents.
+    console.error('RAW import service failed', error instanceof RawImportStoreError || error instanceof CaseSharingIdentityError ? error.code : 'IMPORT_SERVICE_ERROR')
+    return failure(503, 'IMPORT_SERVICE_ERROR', '판매 자료 반영 서버에 연결할 수 없습니다. 잠시 뒤 다시 시도해주세요.')
+  }
+}

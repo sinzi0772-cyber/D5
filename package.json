@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "vercel-build": "esbuild server/case-sharing/handler.ts --bundle --platform=node --format=esm --target=node22 --external:firebase/firestore --outfile=server/generated/case-sharing.mjs",
+    "build": "node scripts/build-server.mjs && tsc -b && vite build",
+    "vercel-build": "pnpm run build",
     "preview": "vite preview"
   },
   "dependencies": {
