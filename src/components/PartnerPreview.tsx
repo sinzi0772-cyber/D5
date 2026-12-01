@@ -115,8 +115,7 @@ function PortalSettlement({ summary, receiptCount, completedCount, event }: {
           <div className="partner-portal-settlement-dates"><span>정산월 미정</span></div>
         </li>}
       </ul>
-      {visibleSettlements.length > 0 && <p className="partner-portal-settlement-note">실제 수령월에 따라 정산 시점이 달라질 수 있습니다.</p>}
-    </> : <p className="partner-preview-empty">예상 정산 내역이 없습니다.</p>}
+    </> : null}
     {basisRequiredCount > 0 && <BasisNotice customerCount={basisRequiredCount}/>}
   </section>
 }
@@ -164,7 +163,7 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
       : '예정된 수수료 없음'
   return <section className={`partner-preview${presentation === 'portal' ? ' partner-preview-portal' : ''}`} aria-label={presentation === 'portal' ? '업체 고객 현황' : '업체용 화면 미리보기'}>
     <header className="partner-preview-heading">
-      <div><span className="partner-preview-eyebrow">PARTNER VIEW</span><h2>{model.partnerName || '제휴업체를 선택해 주세요'}</h2>{!isPortal && model.intakeMonth && <p>{monthLabel(model.intakeMonth)} 접수 · 묶음은 최초 접수월 기준</p>}</div>
+      <div><h2>{model.partnerName || '제휴업체를 선택해 주세요'}</h2>{!isPortal && model.intakeMonth && <p>{monthLabel(model.intakeMonth)} 접수</p>}</div>
     </header>
 
     {model.partnerName ? <>
@@ -196,7 +195,7 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
 
         {basisNotice}
         <section className="partner-preview-settlement" aria-label="업체 월별 예상 정산">
-          <div className="partner-preview-section-heading"><SectionHeading>월별 예상 정산{filterInvitations ? ` · ${NOVEMBER_INVITATION_LABEL}` : ''}</SectionHeading><p>배송예정월의 익익월 중순 · 실제 수령월에 따라 변동</p></div>
+          <div className="partner-preview-section-heading"><SectionHeading>월별 예상 정산{filterInvitations ? ` · ${NOVEMBER_INVITATION_LABEL}` : ''}</SectionHeading></div>
           {feeCard.options.length > 0 ? <div className="partner-preview-settlement-table"><table aria-label="월별 예상 정산표">
             <thead><tr>{settlementColumns.map(column => <SortColumn key={column.key} label={column.label} direction={settlementSort.key === column.key ? settlementSort.direction : null} nextDirection={nextPartnerSettlementSort(settlementSort, column.key).direction} onSort={() => setSettlementSort(current => nextPartnerSettlementSort(current, column.key))}/>)}</tr></thead>
             <tbody>
@@ -209,7 +208,7 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
                 <td>{count(settlementSummary.undatedCustomerCount)}명</td><td><strong>{won(settlementSummary.undatedExpectedCommission)}</strong></td>
               </tr> : null}
             </tbody>
-          </table></div> : <p className="partner-preview-empty">예상 정산 수수료가 없습니다.</p>}
+          </table></div> : null}
         </section>
       </>}
 
@@ -249,8 +248,8 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
               </>}</td>
             </tr>
           })}</tbody>
-        </table></div> : <p className="partner-preview-empty">{isPortal ? '연결된 고객이 없습니다.' : '선택한 접수월에 연결된 고객이 없습니다.'}</p>}
+        </table></div> : <p className="partner-preview-empty">연결 고객이 없습니다.</p>}
       </section>
-    </> : <p className="partner-preview-empty">업체를 선택해 주세요.</p>}
+    </> : null}
   </section>
 }

@@ -31,7 +31,7 @@ assert.match(markup, /type="checkbox"[^>]*disabled=""/, 'Money merge waits for a
 assert.match(markup, /class="case-merge-primary" disabled=""/, 'Confirm waits for a customer selection')
 assert.ok(markup.includes('미선택 시 기준 고객 금액 유지'))
 assert.ok(markup.includes('고객을 선택해주세요'))
-assert.ok(markup.includes('원본 기록은 보존됩니다') && markup.includes('변경사항 저장'))
+assert.ok(markup.includes('변경사항 저장'))
 for (const removed of ['두 고객 합치기', '어떻게 처리할까요?', '다시 선택', '다음 단계', '구매금액도 합치시겠습니까?']) assert.equal(markup.includes(removed), false)
 assert.equal(calls, 0)
 assert.equal(JSON.stringify(members), before)

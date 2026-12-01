@@ -143,7 +143,7 @@ export function CaseMergeChoiceModal({ members, initialMergeMemberIds, disabled 
           {primary && mergeSelection?.status === 'unresolved' ? <p className="case-merge-warning" role="status">금액 합산 불가: {mergeSelection.reason}</p> : null}
           <div className="case-merge-result" aria-live="polite" aria-atomic="true"><span>적용 금액</span><strong>{primary ? amountLabel(afterLead) : '고객을 선택해주세요'}</strong></div>
           {primary ? <p className="case-merge-delivery">배송예정일 {primary.member.deliveryScheduledDate || '미입력'}</p> : null}
-          <p className="case-merge-save-note">원본 기록은 보존됩니다. 선택 후 ‘변경사항 저장’을 눌러주세요.</p>
+          <p className="case-merge-save-note">선택 후 ‘변경사항 저장’을 눌러주세요.</p>
         </div>
         <footer>
           <button type="button" className="case-merge-secondary" onClick={onClose}>취소</button>

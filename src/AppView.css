@@ -296,3 +296,7 @@
 .purchase-order-stage.canceled{color:#777f88;background:#f0f1f3}
 .drawer .purchase-order-stages{margin:0 0 12px}.purchase-order-stage-group{display:inline-flex;align-items:center;flex-wrap:wrap;gap:3px}
 .purchase-order-kind{color:#60766e;font-size:9px;font-weight:500;margin-left:2px}
+.drawer .delivery-request-details{margin-top:6px;font-size:10px;color:#75828c}
+.drawer .delivery-request-details>summary{cursor:pointer;width:fit-content}
+.drawer .delivery-request-details[open]>summary{margin-bottom:5px}
+.drawer .delivery-request-details>summary:focus-visible{outline:2px solid #32866a;outline-offset:3px}

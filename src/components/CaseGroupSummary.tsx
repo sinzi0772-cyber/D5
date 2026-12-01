@@ -56,7 +56,7 @@ export function CaseGroupSummary({ members, activeLeadId, basisLabel, basisLeadI
     {!onChoose ? <p className="case-group-help">선택 변경은 관리자에게 요청해주세요.</p> : staged ? <p className="case-group-help">변경사항 저장 시 반영됩니다.</p> : null}
     <details className="case-original-values" ref={originals}>
       <summary ref={originalsToggle}>원본 기록 {members.length}개 · 더보기</summary>
-      <p>원본·수기 입력·이력은 보존합니다. 정산은 기준 고객의 상태·배송일을 따릅니다.</p>
+      <p>원본 기록은 보존됩니다.</p>
       {children}
       {onUnlink ? <button type="button" className="unlink-case" disabled={disabled || unlinkBusy} onClick={onUnlink}>{unlinkBusy ? '해제 중...' : members.length === 2 ? '두 고객 연결 해제' : '이 고객만 연결 해제'}</button> : null}
       <button type="button" className="case-original-close" onClick={() => { if (originals.current) originals.current.open = false; originalsToggle.current?.focus() }}>원본 기록 닫기<ChevronUp size={13} aria-hidden="true"/></button>

@@ -18,7 +18,7 @@ assert.ok(markup.includes('role="dialog"') && markup.includes('판매경로 점�
 assert.ok(markup.includes('가** / 3101') && markup.includes('접수일 <time dateTime="2026-09-18">2026.09.18</time>'))
 assert.ok(markup.includes('<dt>판매경로 1</dt>') && markup.includes('<dt>판매경로 2</dt>'))
 assert.ok(markup.includes('class="different">웨딩매장행사') && markup.includes('일시불·구독 · 2026.10'))
-assert.ok(markup.includes('제휴업체 연결 고객의 확정·가예약·예약 주문 판매경로를 확인합니다.'))
+assert.ok(markup.includes('엑셀 원본 기준'))
 assert.equal((markup.match(/고객 상세 확인/g) ?? []).length, 1)
 assert.equal((markup.match(/웨딩매장행사/g) ?? []).length, 1)
 for (const text of ['직원 확인', '수기 경로', '경로 확인 필요', '원본에서 확인해주세요', '미확인']) assert.ok(!markup.includes(text), text)

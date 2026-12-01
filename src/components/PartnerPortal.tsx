@@ -78,7 +78,6 @@ export function PartnerPortal({ userId, loginId, partnerId }: { userId: string; 
       <div>
         <span>D5 PARTNER DESK</span>
         <h1>{publication?.partnerName || '제휴 고객 현황'}</h1>
-        <p>연결 고객 · 월별 예상 수수료</p>
       </div>
       <div>
         <button type="button" className="guide-button" aria-haspopup="dialog" aria-expanded={settlementGuideOpen} onClick={() => setSettlementGuideOpen(true)}><CircleHelp size={16}/>제휴·정산 안내</button>
@@ -89,7 +88,7 @@ export function PartnerPortal({ userId, loginId, partnerId }: { userId: string; 
     {model ? <>
       <p className="partner-portal-reference">
         <Info size={16} aria-hidden="true"/>
-        <span><strong>참고용 자료</strong> 표시된 수수료와 정산월은 실제 정산 금액 및 일정과 다를 수 있으니 참고 바랍니다.</span>
+        <span><strong>참고용 자료</strong> · 실제 정산과 다를 수 있습니다.</span>
       </p>
       <PartnerPreview model={model} presentation="portal"/>
     </> : publication && !loading && !error ? <section className="partner-preview partner-preview-portal"><p>연결 고객 자료가 없습니다.</p></section> : null}

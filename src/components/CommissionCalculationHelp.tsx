@@ -16,13 +16,12 @@ export function CommissionCalculationHelp({ lead }: { lead: Lead }) {
   if (!methods.length) return null
 
   return <details className="commission-calculation-help" onClick={event => event.stopPropagation()}>
-    <summary>수수료 계산 도움말</summary>
+    <summary>수수료 계산</summary>
     <dl>{methods.map(({ label, basis, fee, rate, applicable, manual }) => <div key={label}>
       <dt>{label}</dt>
       <dd>{basis > 0 ? <>{formatWon(basis)} × {rate}% = <b>{formatWon(fee)}</b>{manual ? ' · 수기 입력 기준' : ''}</>
         : <>{formatWon(fee)} · {applicable ? '정산 기준액 미반영' : '수수료 대상 업체 아님'}</>}</dd>
     </div>)}</dl>
-    <p>구매 방식별로 확인된 판매 원본을 우선 적용합니다. 수기 입력 기준 금액은 실제 정산액과 다를 수 있습니다.</p>
   </details>
 }
 

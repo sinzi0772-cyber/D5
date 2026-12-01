@@ -81,7 +81,7 @@ assert.ok(empty.includes('제휴업체를 선택해 주세요'))
 assert.equal(empty.includes('김**'), false)
 assert.equal(empty.includes('417,280원'), false)
 const unknown = renderToStaticMarkup(<PartnerPreview model={buildPartnerPreview(rows, '다른 업체', '2026-09')}/>)
-assert.ok(unknown.includes('선택한 접수월에 연결된 고객이 없습니다.'))
+assert.ok(unknown.includes('연결 고객이 없습니다.'))
 assert.equal(unknown.includes('김**'), false)
 const pendingRows = [{ ...rows[0], caseGroupId: 'pending', lumpSumAmount: 100000 }, { ...rows[0], id: 'second-private', customerName: '박영희', phoneLast4: '4444', caseGroupId: 'pending', lumpSumAmount: 200000 }]
 const pendingMarkup = renderToStaticMarkup(<PartnerPreview model={buildPartnerPreview(pendingRows, '(주)다이렉트컴즈', '2026-09')}/>)
@@ -148,3 +148,8 @@ for (const rendered of [orderStagePreview, orderStagePortal]) {
 }
 const legacyStageModel = { ...model, customers: model.customers.map(({ orderStages: _stages, ...customer }) => customer) }
 assert.doesNotMatch(renderToStaticMarkup(<PartnerPreview model={legacyStageModel}/>), /판매 원본 주문상태/, 'Older partner publications without stages retain their display')
+assert.doesNotMatch(markup, /PARTNER VIEW|묶음은 최초 접수월 기준|배송예정월의 익익월 중순|실제 수령월에 따라 변동/, 'Repeated instructional prose stays in the guide')
+const compactPortalMarkup = renderToStaticMarkup(<PartnerPreview model={model} presentation="portal"/>)
+assert.doesNotMatch(compactPortalMarkup, /실제 수령월에 따라 정산 시점이 달라질 수 있습니다/, 'Portal cards do not repeat the reference notice')
+assert.match(compactPortalMarkup, /배송 예정/)
+assert.match(compactPortalMarkup, /중순 정산 예상/, 'Delivery and settlement months remain visible in the cards')

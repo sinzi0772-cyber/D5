@@ -49,10 +49,10 @@ export function SalesChannelReviewModal({ cards, onClose, onSelectLead }: {
   const modal = <div className="sales-review-overlay">
     <button type="button" className="sales-review-scrim" tabIndex={-1} aria-label="판매경로 점검 닫기" onClick={onClose}/>
     <section className="sales-review-modal" role="dialog" aria-modal="true" aria-labelledby="sales-review-title" aria-describedby="sales-review-description" ref={dialog} tabIndex={-1}>
-      <header><div><span><AlertCircle size={16} aria-hidden="true"/>판매경로 점검 · {cards.length}개</span><h2 id="sales-review-title">웨딩업체 연결 주문의 판매경로를 확인해주세요</h2></div><button type="button" ref={closeButton} aria-label="닫기" onClick={onClose}><X size={20}/></button></header>
+      <header><div><span><AlertCircle size={16} aria-hidden="true"/>판매경로 점검 · {cards.length}개</span><h2 id="sales-review-title">판매경로 불일치 주문</h2></div><button type="button" ref={closeButton} aria-label="닫기" onClick={onClose}><X size={20}/></button></header>
       <div className="sales-review-body">
-        <p id="sales-review-description">제휴업체 연결 고객의 확정·가예약·예약 주문 판매경로를 확인합니다.</p>
-        <details className="sales-review-expected"><summary>판매경로 점검 기준 보기</summary><dl><div><dt>판매경로 1</dt><dd>{SALES_COMMISSION_CHANNEL1}</dd></div><div><dt>판매경로 2</dt><dd>{SALES_COMMISSION_CHANNEL2.join(' 또는 ')}</dd></div></dl></details>
+        <p id="sales-review-description">엑셀 원본 기준</p>
+        <details className="sales-review-expected"><summary>점검 기준</summary><dl><div><dt>판매경로 1</dt><dd>{SALES_COMMISSION_CHANNEL1}</dd></div><div><dt>판매경로 2</dt><dd>{SALES_COMMISSION_CHANNEL2.join(' 또는 ')}</dd></div></dl></details>
         {groups.map(({ status, label, rows }) => rows.length > 0 && <section className="sales-review-group" key={status} aria-label={label}>
           <h3>{label} {rows.length}건</h3>
           <ul className="sales-review-items">{rows.map(item => {
@@ -70,7 +70,7 @@ export function SalesChannelReviewModal({ cards, onClose, onSelectLead }: {
           })}</ul>
         </section>)}
       </div>
-      <footer><span>미해결 건은 다음 로그인에도 안내합니다.</span><button type="button" className="btn primary" onClick={onClose}>확인했습니다</button></footer>
+      <footer><button type="button" className="btn primary" onClick={onClose}>확인했습니다</button></footer>
     </section>
   </div>
   return typeof document === 'undefined' ? modal : createPortal(modal, document.body)
