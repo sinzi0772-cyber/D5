@@ -10,13 +10,14 @@ import type { PurchaseOrderStage } from './salesFinance'
 
 export const IWEDDING_PARTNER_ID = PARTNER_ACCOUNTS.iwedding.partnerId
 export const IWEDDING_PARTNER_NAME = PARTNER_ACCOUNTS.iwedding.partnerName
+export const PARTNER_PUBLICATION_SCHEMA_VERSION = 2
 export const MAX_PARTNER_PUBLICATION_BYTES = 750_000
 export const MAX_PARTNER_PUBLICATION_CUSTOMERS = 2_000
 const maxMonths = 120
 
 /** Saved under /partnerViews/{partnerId}; contains no source customer documents. */
 export interface PartnerPublication {
-  schemaVersion: 1
+  schemaVersion: 1 | 2
   partnerId: string
   partnerName: string
   publishedAt: string
@@ -199,7 +200,7 @@ export function parsePartnerPublication(value: unknown, expectedPartnerId: strin
   try {
     const identity = partnerIdentityFor(expectedPartnerId)
     if (!identity || !exactDataRecord(value, rootKeys)) return null
-    if (value.schemaVersion !== 1 || value.partnerId !== identity.partnerId || value.partnerName !== identity.partnerName || !validPublishedAt(value.publishedAt)) return null
+    if (value.schemaVersion !== 1 && value.schemaVersion !== 2 || value.partnerId !== identity.partnerId || value.partnerName !== identity.partnerName || !validPublishedAt(value.publishedAt)) return null
     if (!Array.isArray(value.months) || value.months.length > maxMonths) return null
     const months: PartnerPreviewModel[] = []
     const seen = new Set<string>()
@@ -212,7 +213,7 @@ export function parsePartnerPublication(value: unknown, expectedPartnerId: strin
       if (totalCustomers > MAX_PARTNER_PUBLICATION_CUSTOMERS) return null
       months.push(model)
     }
-    const result: PartnerPublication = { schemaVersion: 1, partnerId: identity.partnerId, partnerName: identity.partnerName, publishedAt: value.publishedAt, months }
+    const result: PartnerPublication = { schemaVersion: value.schemaVersion, partnerId: identity.partnerId, partnerName: identity.partnerName, publishedAt: value.publishedAt, months }
     return encodedBytes(result) <= MAX_PARTNER_PUBLICATION_BYTES ? result : null
   } catch {
     return null
@@ -252,7 +253,7 @@ export function buildPartnerPublication(leads: readonly Lead[], partnerId: strin
     if (months.length >= maxMonths || totalCustomers > MAX_PARTNER_PUBLICATION_CUSTOMERS) throw new RangeError('업체 공개 문서가 허용 크기를 초과합니다. 분할 게시가 필요합니다.')
     months.push(model)
   }
-  const publication: PartnerPublication = { schemaVersion: 1, partnerId, partnerName, publishedAt, months }
+  const publication: PartnerPublication = { schemaVersion: PARTNER_PUBLICATION_SCHEMA_VERSION, partnerId, partnerName, publishedAt, months }
   if (encodedBytes(publication) > MAX_PARTNER_PUBLICATION_BYTES) throw new RangeError('업체 공개 문서가 허용 크기를 초과합니다. 분할 게시가 필요합니다.')
   const validated = parsePartnerPublication(publication, partnerId)
   if (!validated) throw new TypeError('업체 공개 자료에 허용되지 않는 값이 있습니다.')

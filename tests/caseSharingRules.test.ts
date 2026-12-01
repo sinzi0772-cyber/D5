@@ -550,6 +550,34 @@ for (const publication of [iweddingView, iniView, cloudView, wiseView, itView]) 
   assertBatch('admin can publish a matching tenant view', seed(), [{ path, data: publication }], admin, true)
   assertBatch('partner cannot edit a tenant view', views, [{ path, data: publication }], iniPartner, false)
 }
+// A legacy browser must not erase newer publication fields after a schema upgrade.
+for (const publication of [iweddingView, iniView, cloudView, wiseView, itView]) {
+  const path = `partnerViews/${publication.partnerId}`
+  const upgraded = { ...publication, schemaVersion: 2 }
+  const legacyDatabase = seed([path, publication])
+  const upgradedDatabase = seed([path, upgraded])
+  assertBatch('new schema2 publication is allowed for an authorized publisher', seed(), [{ path, data: upgraded }], admin, true)
+  assertBatch('legacy1 may be maintained before upgrading', legacyDatabase, [{ path, data: publication }], admin, true)
+  assertBatch('legacy1 may upgrade to schema2', legacyDatabase, [{ path, data: upgraded }], admin, true)
+  assertBatch('schema2 may be refreshed without downgrading', upgradedDatabase, [{ path, data: { ...upgraded, publishedAt: '2026-12-01T00:00:00.000Z' } }], admin, true)
+  assertBatch('old-client schema1 downgrade is denied', upgradedDatabase, [{ path, data: publication }], admin, false)
+  for (const auth of [authFor('store'), authFor('assistant')]) {
+    assertBatch('authorized store roles retain schema2 publishing', legacyDatabase, [{ path, data: upgraded }], auth, true)
+    assertBatch('authorized store roles cannot downgrade schema2', upgradedDatabase, [{ path, data: publication }], auth, false)
+  }
+  for (const auth of [manager, iniPartner, cloudPartner, wisePartner, itPartner, authFor('disabled'), null]) {
+    assertBatch('non-publisher roles cannot publish schema2', legacyDatabase, [{ path, data: upgraded }], auth, false)
+  }
+  assertBatch('schema2 tenant identity remains bound to the document', upgradedDatabase,
+    [{ path, data: { ...upgraded, partnerId: 'other' } }], admin, false)
+  assertBatch('schema2 cannot be deleted to bypass the downgrade guard', upgradedDatabase, [{ path, data: null }], admin, false)
+  for (const schemaVersion of [0, 3, '2', null, 1.5]) {
+    assertBatch('unsupported or malformed publication version denied', legacyDatabase, [{ path, data: { ...publication, schemaVersion } }], admin, false)
+  }
+  const futureDatabase = seed([path, { ...publication, schemaVersion: 3 }])
+  assertBatch('a future version cannot be downgraded either', futureDatabase, [{ path, data: upgraded }], admin, false)
+}
+
 const wiseViewPath = `partnerViews/${wiseView.partnerId}`
 for (const partnerName of ['와이즈웨딩 · 웨딩프렌즈', '주식회사 웨딩프렌즈']) {
   const invalid = new Map(views)

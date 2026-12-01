@@ -133,7 +133,7 @@ assert.equal(parsePartnerPublication({ ...wisePublication, partnerName: '와이�
 assert.equal(parsePartnerPublication(publication, ini.partnerId), null)
 assert.equal(parsePartnerPublication({ ...iniPublication, months: publication.months }, ini.partnerId), null, 'Foreign monthly data cannot pass under the new account')
 assert.throws(() => buildPartnerPublication(rows, 'constructor', publishedAt), /승인된 업체 ID/)
-assert.equal(publication.schemaVersion, 1)
+assert.equal(publication.schemaVersion, 2)
 assert.equal(publication.partnerName, IWEDDING_PARTNER_NAME)
 assert.equal(publication.partnerId, 'iwedding')
 assert.deepEqual(publication.months.map(model => model.intakeMonth), ['2026-10', '2026-09'], 'Never publish a foreign registration month')
@@ -175,7 +175,7 @@ for (const value of [null, undefined, [], 'publication', 0, {}, new Date(), Obje
 invalid(value => { value.role = 'admin' })
 invalid(value => { value.partnerId = 'other-partner' })
 invalid(value => { value.partnerName = '(주)다이렉트컴즈' })
-invalid(value => { value.schemaVersion = 2 })
+invalid(value => { value.schemaVersion = 3 })
 invalid(value => { value.publishedAt = 'not-a-date' })
 invalid(value => { delete value.publishedAt })
 invalid(value => { value.months[0].lumpSumAmount = 99999999 })
@@ -214,6 +214,7 @@ invalid(value => { value.months[1].customers.find((customer: any) => customer.ba
 invalid(value => { value.months[1].customers.find((customer: any) => customer.basisRequired).deliveryScheduledDate = '2026-09-30' })
 invalid(value => { delete value.months[1].customers[0].basisReason })
 const legacy = JSON.parse(JSON.stringify(buildPartnerPublication([lead('legacy')], IWEDDING_PARTNER_ID, publishedAt)))
+legacy.schemaVersion = 1
 for (const model of legacy.months) { delete model.basisRequiredCount; for (const customer of model.customers) { delete customer.basisRequired; delete customer.basisReason; delete customer.salesChannels; delete customer.orderStages } }
 assert.deepEqual(parsePartnerPublication(legacy, IWEDDING_PARTNER_ID), legacy, 'Strict older schema-1 publications remain readable without new confirmation fields')
 const channelLead = lead('route-proof', { purchaseType: '일시불', lumpSumAmount: 100000, subscriptionAmount: undefined })
@@ -258,9 +259,10 @@ assert.equal(categoryPublication.months[0].completedCount, 1)
 assert.equal(categoryPublication.months[0].activeCount, 1)
 assert.deepEqual(parsePartnerPublication(categoryPublication, IWEDDING_PARTNER_ID), categoryPublication)
 const olderEnhanced = JSON.parse(JSON.stringify(categoryPublication))
+olderEnhanced.schemaVersion = 1
 olderEnhanced.months[0].completedCount = 2
 olderEnhanced.months[0].activeCount = 2
-assert.deepEqual(parsePartnerPublication(olderEnhanced, IWEDDING_PARTNER_ID), categoryPublication,
+assert.deepEqual(parsePartnerPublication(olderEnhanced, IWEDDING_PARTNER_ID), { ...categoryPublication, schemaVersion: 1 },
   'Old enhanced schema-1 publications remain readable and normalize to selected-only categories')
 assert.equal(olderEnhanced.months[0].completedCount, 2, 'Safe loading never mutates the source publication')
 for (const [completedCount, activeCount] of [[2, 1], [1, 2], [0, 1], [1, 0], [3, 2], [2, 3]]) {
@@ -300,6 +302,7 @@ for (const stages of [['예약', '예약'], ['비공개 주문'], '예약', null
 }
 invalid(value => { value.months[1].customers.find((customer: any) => customer.basisRequired).orderStages = ['예약'] })
 const oldStagePublication = structuredClone(channelPublication)
+oldStagePublication.schemaVersion = 1
 delete oldStagePublication.months[0].customers[0].orderStages
 assert.deepEqual(parsePartnerPublication(oldStagePublication, IWEDDING_PARTNER_ID), oldStagePublication)
 const reservationSource = { ...channelLead, id: 'reserved-source', status: '관리중' as const,
@@ -310,3 +313,20 @@ assert.deepEqual(reservedPublication.months[0].customers[0].orderStages, ['예�
 assert.equal(reservedPublication.months[0].customers[0].status, '관리중')
 assert.equal(reservedPublication.months[0].customers[0].expectedCommission, null)
 assert.deepEqual(parsePartnerPublication(reservedPublication, IWEDDING_PARTNER_ID), reservedPublication)
+// New writers identify their complete stage projection as schema 2. Readers
+// preserve either actual version so the monotonic write guard can reject an
+// old schema-1 writer without rewriting legacy data during a read.
+assert.equal(reservedPublication.schemaVersion, 2)
+assert.equal(parsePartnerPublication(reservedPublication, IWEDDING_PARTNER_ID)?.schemaVersion, 2)
+const previousVersion = { ...structuredClone(reservedPublication), schemaVersion: 1 as const }
+assert.deepEqual(parsePartnerPublication(previousVersion, IWEDDING_PARTNER_ID), previousVersion, 'Existing schema-1 stage publications remain readable without promotion')
+assert.deepEqual(parsePartnerPublication(previousVersion, IWEDDING_PARTNER_ID)?.months, reservedPublication.months, 'Publication version never changes stages, fees, dates or customer status')
+assert.equal(previousVersion.schemaVersion, 1, 'Parsing a legacy publication never mutates its version')
+const priorFees = publication.months.map(month => ({ month: month.intakeMonth, fee: month.completedExpectedCommission, customers: month.customers.map(customer => ({ fee: customer.expectedCommission, date: customer.deliveryScheduledDate, month: customer.expectedSettlementMonth })) }))
+const legacyVersion = { ...structuredClone(publication), schemaVersion: 1 as const }
+const legacyParsed = parsePartnerPublication(legacyVersion, IWEDDING_PARTNER_ID)!
+assert.equal(legacyParsed.schemaVersion, 1)
+assert.deepEqual(legacyParsed.months.map(month => ({ month: month.intakeMonth, fee: month.completedExpectedCommission, customers: month.customers.map(customer => ({ fee: customer.expectedCommission, date: customer.deliveryScheduledDate, month: customer.expectedSettlementMonth })) })), priorFees)
+for (const schemaVersion of [0, -1, 3, 2.1, '2', null, undefined]) {
+  assert.equal(parsePartnerPublication({ ...publication, schemaVersion }, IWEDDING_PARTNER_ID), null, 'Unknown or coerced publication versions fail closed')
+}

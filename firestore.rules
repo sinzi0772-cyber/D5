@@ -401,6 +401,13 @@ service cloud.firestore {
       allow read: if canManageAll();
       allow write: if false;
     }
+    function validPartnerPublicationVersion(partnerId) {
+      let nextVersion = request.resource.data.get('schemaVersion', null);
+      return nextVersion is int && nextVersion in [1, 2]
+        && (!exists(/databases/$(database)/documents/partnerViews/$(partnerId))
+          || resource.data.get('schemaVersion', 1) <= nextVersion);
+    }
+
     match /partnerViews/{partnerId} {
       allow get: if canManageAll()
         || (isPartner() && myProfile().mustChangePassword == false && partnerId == myProfile().partnerId
@@ -408,7 +415,7 @@ service cloud.firestore {
       allow list: if canManageAll();
       allow create, update: if canManageAll()
         && request.resource.data.keys().hasOnly(['schemaVersion', 'partnerId', 'partnerName', 'publishedAt', 'months'])
-        && request.resource.data.schemaVersion == 1
+        && validPartnerPublicationVersion(partnerId)
         && request.resource.data.partnerId == partnerId
         && approvedPartnerName(partnerId, request.resource.data.partnerName)
         && request.resource.data.publishedAt is string
