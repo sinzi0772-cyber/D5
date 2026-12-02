@@ -90,7 +90,7 @@ export function buildAppointmentPastePlan(input: AppointmentPasteInput, records:
   const result: AppointmentPastePlan = { patches: [], creates: [], rows: [], issues: [], summary: { inputRows: 0, customers: 0, updated: 0, unchanged: 0, held: 0, unmatched: 0, outOfScope: 0, errorCount: 0, warningCount: 0, ready: false, newCount: 0, excluded: 0, duplicateRows: 0 } }
   const issue = (code: string, message: string, rowNumber?: number, blocking = false) => result.issues.push({ code, message, rowNumber, severity: blocking ? 'error' : 'warning', blocking })
   if (!input || input.kind !== 'appointments' || typeof input.period !== 'string' || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(input.period) || typeof input.text !== 'string' || input.text.length > 4000000) issue('invalid-input', '약속사항 자료와 접수월을 확인해주세요.', undefined, true)
-  if (input?.completeMonth !== true) issue('complete-month-required', '선택한 접수월 전체 자료를 복사했는지 확인해주세요.', undefined, true)
+  if (input?.completeMonth !== true && options?.validatedScope !== 'detected-month') issue('complete-month-required', '선택한 접수월 전체 자료를 복사했는지 확인해주세요.', undefined, true)
   if (!options || typeof options.now !== 'string' || !Number.isFinite(Date.parse(options.now)) || !/^[a-f0-9]{64}$/.test(options.sourceHash || '') || typeof options.hash !== 'function') issue('invalid-source', '약속사항 확인을 다시 진행해주세요.', undefined, true)
   if (!options?.canManageAll && !options?.actorEmployeeNo) issue('missing-actor', '다시 로그인한 뒤 약속사항을 확인해주세요.', undefined, true)
   const existing = records.map(record => 'data' in record ? { id: record.id, data: record.data as Record<string, unknown> } : { id: record.id, data: record as unknown as Record<string, unknown> })

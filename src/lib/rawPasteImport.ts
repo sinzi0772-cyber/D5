@@ -12,7 +12,7 @@ import { canonicalPartnerName } from './partners'
 import { purchaseAmountSourceFor } from './salesFinance'
 
 export interface RawPasteInput { kind: 'lumpSum' | 'subscription'; period: string; text: string; completeMonth?: boolean }
-export interface RawPasteOptions { now: string; sourceHash: string; actorEmployeeNo?: string; canManageAll?: boolean }
+export interface RawPasteOptions { now: string; sourceHash: string; actorEmployeeNo?: string; canManageAll?: boolean; validatedScope?: 'detected-month' }
 export interface RawPasteIssue extends SalesRawIssue { blocking: boolean }
 export interface RawPasteRow {
   customerName: string; phoneLast4: string; partnerName?: string; leadId?: string
@@ -192,7 +192,7 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
   const result: RawPastePlan = { patches: [], rows: [], issues: [], summary: { inputRows: 0, customers: 0, updated: 0, unchanged: 0, held: 0, unmatched: 0, outOfScope: 0, errorCount: 0, warningCount: 0, ready: false } }
   const invalid = (code: string, message: string) => result.issues.push({ severity: 'error', blocking: true, code, message })
   if (!input || !['lumpSum', 'subscription'].includes(input.kind) || !validPeriod(input.period) || typeof input.text !== 'string' || input.text.length > 4000000) invalid('invalid-input', '판매 자료와 선택한 월을 확인해주세요.')
-  if (input.completeMonth !== true) invalid('complete-month-required', '선택한 월 전체 자료를 복사했는지 확인해주세요.')
+  if (input.completeMonth !== true && options?.validatedScope !== 'detected-month') invalid('complete-month-required', '선택한 월 전체 자료를 복사했는지 확인해주세요.')
   if (!options || !/^[a-f0-9]{64}$/.test(options.sourceHash ?? '') || typeof options.now !== 'string' || !Number.isFinite(Date.parse(options.now))) invalid('invalid-source', '판매 자료 확인을 다시 진행해주세요.')
   if (!options.canManageAll && !options.actorEmployeeNo) invalid('missing-actor', '다시 로그인한 뒤 판매 자료를 확인해주세요.')
   if (new Set(leads.map(lead => lead.id)).size !== leads.length) invalid('duplicate-lead-id', '고객 목록을 새로 불러온 뒤 다시 확인해주세요.')
@@ -246,6 +246,14 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
       if (count < previousCount || targets.some(target => { const old = (input.kind === 'lumpSum' ? target.salesRawPeriods : target.subscriptionRawPeriods)?.[input.period] as SourcePeriod | undefined; return old && count < (old.sourceRowCount ?? ('orderCount' in old ? old.orderCount + (old.cancelledOrderCount ?? 0) : old.itemCount + (old.cancelledItemCount ?? 0))) })) { row.reason = '기존보다 주문 행이 적습니다. 해당 월 전체 자료를 다시 복사해주세요.'; continue }
       const comparable = (period: SourcePeriod) => ({ ...period, sourceHash: '', importedAt: '', sourceRowCount: undefined, ...('orderCount' in period ? { tentativeOrderCount: period.tentativeOrderCount ?? 0, tentativeAmount: period.tentativeAmount ?? 0, eligibleTentativeAmount: period.eligibleTentativeAmount ?? 0, cancelledOrderCount: period.cancelledOrderCount ?? 0, cancelledAmount: period.cancelledAmount ?? (period.cancelledOrderCount ? undefined : 0) } : { cancelledItemCount: period.cancelledItemCount ?? 0, cancelledBasisAmount: period.cancelledBasisAmount ?? (period.cancelledItemCount ? undefined : 0) }) })
       row.previousAmount = sourceAmount(oldPeriod); row.newAmount = sourceAmount(next)
+      if (options.validatedScope === 'detected-month' && row.previousAmount !== undefined && row.newAmount !== undefined && row.newAmount < row.previousAmount) {
+        const canceled = (period?: SourcePeriod) => !period ? 0 : 'confirmedAmount' in period ? period.cancelledAmount : period.cancelledBasisAmount
+        const previousCanceled = canceled(oldPeriod), nextCanceled = canceled(next)
+        const explainedByCancel = typeof previousCanceled === 'number' && typeof nextCanceled === 'number' && nextCanceled - previousCanceled >= row.previousAmount - row.newAmount
+        const message = explainedByCancel ? '취소된 주문을 제외해 전산금액이 줄어듭니다. 반영 전 금액을 확인해주세요.' : '기존보다 전산금액이 적습니다. 해당 월 전체 자료와 금액을 확인해주세요.'
+        result.issues.push({ severity: 'warning', blocking: false, code: explainedByCancel ? 'cancelled-amount-reduction' : 'unexplained-amount-reduction', message })
+        if (!explainedByCancel) { row.reason = message; continue }
+      }
       if (targets.every(target => { const old = (input.kind === 'lumpSum' ? target.salesRawPeriods : target.subscriptionRawPeriods)?.[input.period] as SourcePeriod | undefined; return old && same(comparable(old), comparable(next)) })) { row.disposition = 'unchanged'; row.reason = '이미 같은 자료가 반영되어 있습니다.'; continue }
       if (kindSourceId && kindSourceId !== lead.id) { row.reason = '묶음 고객의 기준·주문 연결을 먼저 확인해주세요.'; continue }
       if (lead.subscriptionSettlementReview || leads.some(candidate => candidate.subscriptionSettlementReview?.linkedSource?.leadId === lead.id || candidate.subscriptionSettlementReview?.cashOnly?.linkedSource?.leadId === lead.id)) { row.reason = '수기 검수된 정산 연결에 변경이 있어 확인이 필요합니다.'; continue }
@@ -266,6 +274,21 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
       }
       row.disposition = 'update'
       result.patches.push(...candidatePatches)
+    }
+    if (options.validatedScope === 'detected-month') {
+      const reviewed = new Set(identityKeys)
+      let missingCustomers = 0
+      for (const lead of leads) {
+        if (!options.canManageAll && lead.managerEmployeeNo !== options.actorEmployeeNo) continue
+        const identity = customerIdentityKey(lead.customerName, lead.phoneLast4)
+        const previous = (input.kind === 'lumpSum' ? lead.salesRawPeriods : lead.subscriptionRawPeriods)?.[input.period] as SourcePeriod | undefined
+        const count = previous?.sourceRowCount ?? (previous ? 'orderCount' in previous ? previous.orderCount + (previous.cancelledOrderCount ?? 0) : previous.itemCount + (previous.cancelledItemCount ?? 0) : 0)
+        if (!identity || reviewed.has(identity) || !previous || !count) continue
+        reviewed.add(identity); missingCustomers++
+        result.rows.push({ customerName: lead.customerName, phoneLast4: lead.phoneLast4, partnerName: lead.partnerName, leadId: lead.id,
+          disposition: 'held', previousAmount: sourceAmount(previous), reason: '이번 자료에 기존 주문이 없습니다. 기존 전산금액을 유지합니다.' })
+      }
+      if (missingCustomers) result.issues.push({ severity: 'warning', blocking: false, code: 'missing-existing-customers', message: '기존 주문 고객 ' + missingCustomers + '명이 이번 자료에 없어 기존 전산금액을 유지합니다.' })
     }
   }
   result.summary.customers = result.rows.length

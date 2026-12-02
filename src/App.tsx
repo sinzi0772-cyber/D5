@@ -306,6 +306,16 @@ export default function App() {
     if (!salesReviewReady || !salesReviewCards.length) { setSalesReviewOpen(false); return }
     if (salesReviewShownSession !== sessionKey) { setSalesReviewOpen(true); setSalesReviewShownSession(sessionKey) }
   }, [salesReviewReady, salesReviewCards.length, salesReviewShownSession, sessionKey])
+  useEffect(() => {
+    if (!salesReviewReady || isDemoMode) return
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('dialog') !== 'data-update') return
+    setSalesReviewOpen(false)
+    setSalesReviewShownSession(sessionKey)
+    setRawPasteOpen(true)
+    url.searchParams.delete('dialog')
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }, [salesReviewReady, sessionKey])
   const customerPanelRef = useRef<HTMLDivElement>(null)
   const customerHeadingRef = useRef<HTMLHeadingElement>(null)
 
@@ -934,7 +944,7 @@ export default function App() {
       onClose={() => { setActive(null); setCreating(false); setOpenMemoOnDrawer(false); setOpenSalesRouteLeadId('') }} onSave={saveLead} onUnlink={unlinkCase} remoteChanged={!creating && Boolean(leads.find(item => item.id === active.id && (item.updatedAt !== active.updatedAt || item.caseGroupId !== active.caseGroupId || rawRevisionFor(item) !== rawRevisionFor(active) || assignmentRevisionFor(item) !== assignmentRevisionFor(active) || memoHistoryRevisionFor(item) !== memoHistoryRevisionFor(active))))}/>}
     {settlementGuideOpen ? <SettlementGuideModal audience={isPartnerPreview ? 'partner' : 'staff'} onClose={closeSettlementGuide}/> : null}
     {canViewPartnerAccounts && !isPartnerPreview && partnerAccountsOpen ? <PartnerAccountsDialog onClose={closePartnerAccounts}/> : null}
-    {!isPartnerPreview && rawPasteOpen && auth?.currentUser?.uid === currentUser.id && canPreviewPartner(currentUser.role) ? <RawPasteImportDialog key={sessionKey} user={auth.currentUser} initialMonth={intakeMonth} canManageAll={canManageAll} onClose={closeRawPaste} assertSession={() => { if (latestSessionKey.current !== sessionKey || auth?.currentUser?.uid !== currentUser.id) throw new Error('로그인 정보가 변경되었습니다. 다시 로그인해주세요.') }} onApplied={result => notify(result.alreadyApplied ? '이미 반영된 자료입니다.' : `자료 ${result.changedCount}건을 반영했습니다.`)}/> : null}
+    {!isPartnerPreview && rawPasteOpen && auth?.currentUser?.uid === currentUser.id && canPreviewPartner(currentUser.role) ? <RawPasteImportDialog key={sessionKey} user={auth.currentUser} onClose={closeRawPaste} assertSession={() => { if (latestSessionKey.current !== sessionKey || auth?.currentUser?.uid !== currentUser.id) throw new Error('로그인 정보가 변경되었습니다. 다시 로그인해주세요.') }} onApplied={result => notify(result.alreadyApplied ? '이미 반영된 자료입니다.' : `자료 ${result.changedCount}건을 반영했습니다.`)}/> : null}
     {updateHistoryOpen ? <UpdateHistoryModal onClose={closeUpdateHistory}/> : null}
     {salesReviewOpen && !rawPasteOpen && !updateHistoryOpen && !partnerAccountsOpen && salesReviewShownSession === sessionKey && salesReviewReady && salesReviewCards.length > 0 ? <SalesChannelReviewModal cards={salesReviewCards} onClose={closeSalesReview} onSelectLead={leadId => { const lead = leads.find(item => item.id === leadId); if (!lead) return; setSalesReviewOpen(false); setActive(lead); setOpenSalesRouteLeadId(lead.id); setCreating(false); setOpenMemoOnDrawer(false) }}/> : null}
     {!isPartnerPreview && toast ? <div className="toast"><Check size={17}/>{toast}</div> : null}

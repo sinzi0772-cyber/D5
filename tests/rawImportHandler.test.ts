@@ -169,3 +169,21 @@ const canceledMembers = documents.map(document => leadFromDocument(document.id, 
 assert.equal(expectedLumpSumRebateFor(financialCaseLeadFor(caseBasisFor(canceledMembers), canceledMembers)!), 0, 'Canceled group cannot resurrect or double-count commission')
 assert(documents.every(document => document.data.note === '수기 메모 유지'))
 console.log('RAW import API: staff-only preview/apply, manager scope, original hash confirmation, stale refusal, no preview writes, manual/memo preservation, atomic schema2 publication and idempotent retry passed')
+
+reset([empty])
+const autoInput = { ...ownInput, period: '', completeMonth: false, scope: 'detected-month' }
+const autoResponse = await request({ operation: 'preview', input: autoInput })
+assert.equal(autoResponse.status, 200, await autoResponse.clone().text())
+const autoPreview = await autoResponse.json()
+assert.equal(autoPreview.plan.summary.detectedPeriod, '2026-11')
+assert.equal(autoPreview.plan.summary.updated, 1)
+const beforeAuto = commits
+assert.equal((await request({ operation: 'apply', input: { ...autoInput, scope: undefined }, digest: autoPreview.digest, previewAt: autoPreview.previewAt })).status, 400)
+assert.equal(commits, beforeAuto, 'Changing scope cannot retain the reviewed digest')
+const autoSaved = await request({ operation: 'apply', input: autoInput, digest: autoPreview.digest, previewAt: autoPreview.previewAt })
+assert.equal(autoSaved.status, 200, await autoSaved.clone().text())
+assert.equal([...imports.values()][0].period, '2026-11', 'Receipt records inferred month, not empty client value')
+assert.equal(documents[0].data.note, '수기 메모 유지')
+const autoBad = { ...autoInput, text: autoInput.text + '\n' + sourceRow('other', '가나다', '01012341234').map(value => value === '2026-11-03' ? '2026-12-03' : value).join('\t') }
+assert.equal((await request({ operation: 'preview', input: autoBad })).status, 400)
+assert.equal((await request({ operation: 'preview', input: { ...autoInput, completeMonth: true } })).status, 400, 'Automatic mode cannot smuggle a full-month attestation')

@@ -103,3 +103,34 @@ assert.equal(subGap.summary.ready,true)
 const subSameParentGap=buildRawPastePlan(subInput(subRow(),subRow({BEST주문라인번호:'2',구매고객명:'',전화번호:''})),[lead],options)
 assert.equal(subSameParentGap.patches.length,0)
 console.log('rawPasteImport: detail/sub parsing, scope, duplicates, partial protection, resolved aliases, canceled exclusion, immutable manual data and idempotency passed')
+
+// Automatic scope replaces a checkbox with source comparison, never an invisible attestation.
+const autoOptions = { ...options, validatedScope: 'detected-month' as const }
+const autoInput = { ...input(row()), completeMonth: false }
+assert.equal(buildRawPastePlan(autoInput, [lead], autoOptions).summary.updated, 1)
+assert.equal(buildRawPastePlan(autoInput, [lead], options).summary.ready, false, 'Legacy mode still requires attestation')
+const autoShort = buildRawPastePlan(autoInput, [{ ...lead, ...fields }], autoOptions)
+assert.equal(autoShort.patches.length, 0)
+assert.match(autoShort.rows[0].reason!, /주문 행이 적/)
+const autoLower = buildRawPastePlan({ ...input(row({판매금액:'500000'})), completeMonth: false }, [rawDerived], autoOptions)
+assert.equal(autoLower.patches.length, 0, 'Same line count cannot silently admit an unexplained amount decrease')
+assert(autoLower.issues.some(issue => issue.code === 'unexplained-amount-reduction'))
+const autoCancel = buildRawPastePlan({ ...input(row({주문상태:'취소됨'})), completeMonth: false }, [rawDerived], autoOptions)
+assert.equal(autoCancel.patches.length, 1, 'Source-proven cancellation can be reviewed and applied')
+assert(autoCancel.issues.some(issue => issue.code === 'cancelled-amount-reduction'))
+assert.equal(autoCancel.rows[0].previousAmount, 1000000)
+assert.equal(autoCancel.rows[0].newAmount, 0)
+
+const weakCancellation = buildRawPastePlan({ ...input(row({판매금액:'500000'}), row({라인:'2',주문상태:'취소됨',판매금액:'100'})), completeMonth: false }, [rawDerived], autoOptions)
+assert.equal(weakCancellation.patches.length, 0, 'A small cancellation cannot explain a larger unrelated decrease')
+assert(weakCancellation.issues.some(issue => issue.code === 'unexplained-amount-reduction'))
+
+const omittedCustomer = { ...rawDerived, id: 'omitted', customerName: '박**', phoneLast4: '2222' }
+const unrelatedMonth = { ...omittedCustomer, id: 'other-month', phoneLast4: '3333', salesRawPeriods: { '2026-10': { ...oldRaw, period: '2026-10' } } }
+const omissionReview = buildRawPastePlan(autoInput, [lead, omittedCustomer, unrelatedMonth], autoOptions)
+assert.equal(omissionReview.patches.length, 1, 'Absent customer retains previous source and is never cleared')
+assert.equal(omissionReview.rows.find(row => row.leadId === 'omitted')?.disposition, 'held')
+assert.equal(omissionReview.rows.some(row => row.leadId === 'other-month'), false, 'Omissions only concern this source month and kind')
+assert(omissionReview.issues.some(issue => issue.code === 'missing-existing-customers'))
+const foreignOmission = buildRawPastePlan(autoInput, [{ ...omittedCustomer, managerEmployeeNo: 'other' }, lead], { ...autoOptions, canManageAll: false, actorEmployeeNo: '12345' })
+assert.equal(foreignOmission.rows.some(row => row.leadId === 'omitted'), false, 'Foreign manager omissions are not exposed')

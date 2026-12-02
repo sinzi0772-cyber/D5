@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ClipboardPaste, X } from 'lucide-react'
+import { Check, ClipboardPaste, FileSpreadsheet, NotebookPen, Repeat2, X } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import type { DataPasteInput } from '../lib/dataPasteTypes'
 import { applyRawPaste, previewRawPaste, RawPasteRequestError, type RawPasteApplied, type RawPastePreview } from '../lib/rawPasteClient'
@@ -8,17 +8,21 @@ import './RawPasteImportDialog.css'
 
 const dispositionLabel: Record<string, string> = { update: '반영 예정', unchanged: '변경 없음', held: '확인 필요', unmatched: '연결 고객 없음', 'out-of-scope': '담당 외' }
 const dispositionOrder: Record<string, number> = { update: 0, held: 1, unchanged: 2, unmatched: 3, 'out-of-scope': 4 }
+const sourceKinds = [
+  { kind: 'lumpSum', label: '판매주문 상세현황', icon: FileSpreadsheet },
+  { kind: 'subscription', label: '가전구독/서비스구독 주문조회', icon: Repeat2 },
+  { kind: 'appointments', label: '약속사항 관리', icon: NotebookPen },
+] as const
+const periodLabel = (period?: string) => period ? period.replace(/^(\d{4})-(\d{2})$/, (_, year, month) => year + '년 ' + Number(month) + '월') : ''
 const amountLabel = (value?: number) => typeof value === 'number' ? `${value.toLocaleString('ko-KR')}원` : '—'
 
-export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertSession, onClose, onApplied }: {
+export function RawPasteImportDialog({ user, assertSession, onClose, onApplied }: {
   user: User
-  initialMonth: string
-  canManageAll: boolean
   assertSession: () => void
   onClose: () => void
   onApplied: (result: RawPasteApplied) => void
 }) {
-  const [input, setInput] = useState<DataPasteInput>({ kind: 'lumpSum', period: initialMonth, text: '', completeMonth: false })
+  const [input, setInput] = useState<DataPasteInput>({ kind: 'lumpSum', period: '', text: '', scope: 'detected-month' })
   const [preview, setPreview] = useState<RawPastePreview | null>(null)
   const [busy, setBusy] = useState<'preview' | 'apply' | null>(null)
   const [error, setError] = useState('')
@@ -65,6 +69,11 @@ export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertS
     setInput(previous => ({ ...previous, ...next }))
     setPreview(null); setError(''); setShowAll(false)
   }
+  const selectKind = (index: number) => {
+    const kind = sourceKinds[index].kind
+    change({ kind })
+    document.getElementById('raw-paste-tab-' + kind)?.focus()
+  }
   const run = async (operation: 'preview' | 'apply') => {
     if (busy || operation === 'apply' && (!preview?.plan.summary.ready || !preview.plan.summary.updated)) return
     setBusy(operation); setError('')
@@ -79,7 +88,7 @@ export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertS
       } else if (preview) {
         const applied = await applyRawPaste(user, input, preview, assertSession, controller.signal)
         if (mounted.current) {
-          setInput(previous => ({ ...previous, text: '', completeMonth: false })); setPreview(null); setResult(applied)
+          setInput(previous => ({ ...previous, text: '' })); setPreview(null); setResult(applied)
           onApplied(applied)
         }
       }
@@ -108,11 +117,19 @@ export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertS
       <header><div><ClipboardPaste size={20}/><h2 id="raw-paste-title">자료 업데이트</h2></div><button ref={closeButton} type="button" aria-label="닫기" disabled={busy === 'apply'} onClick={onClose}><X size={20}/></button></header>
       <div className="raw-paste-body">
         {result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.alreadyApplied ? '이미 반영된 자료입니다.' : `${result.changedCount}건을 반영했습니다.`}</h3><p>고객 목록과 업체 예상 수수료에 적용됩니다.</p><button type="button" className="btn secondary" onClick={() => setResult(null)}>다른 자료 업데이트</button></div> : <>
-          <p className="raw-paste-intro">엑셀에서 제목 행을 포함한 월별 전체 자료를 복사해 붙여넣으세요.{isAppointments ? <span className="raw-paste-sequence">신규 접수 후 판매·구독 자료를 반영하면 수수료가 연결됩니다.</span> : null}</p>
-          <div className="raw-paste-options"><label className="raw-paste-kind-label">자료 종류<select aria-label="자료 종류" value={input.kind} disabled={Boolean(busy)} onChange={event => change({ kind: event.target.value as DataPasteInput['kind'] })}><option value="lumpSum">판매주문 상세현황</option><option value="subscription">가전구독/서비스구독 주문조회</option><option value="appointments">약속사항 관리</option></select></label><label>{isAppointments ? '접수월' : '판매월'}<input aria-label={isAppointments ? '접수월' : '판매월'} type="month" required value={input.period} disabled={Boolean(busy)} onChange={event => change({ period: event.target.value })}/></label><span>{isAppointments ? canManageAll ? '신규 접수·기존 접수 확인' : '담당 접수만 갱신 · 신규 등록은 관리자' : canManageAll ? '전체 연결 고객' : '내 담당 고객만 반영'}</span></div>
-          <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={Boolean(busy)} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={6}/></label>
-          <div className="raw-paste-input-footer"><label><input type="checkbox" checked={Boolean(input.completeMonth)} disabled={Boolean(busy)} onChange={event => change({ completeMonth: event.target.checked })}/>선택한 월의 전체 자료입니다.</label><small>수기금액·메모 유지</small></div>
+          <p className="raw-paste-intro">엑셀에서 제목 행까지 복사해 붙여넣으세요.</p>
+          <div className="raw-paste-source-tabs" role="tablist" aria-label="자료 종류">
+            {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={Boolean(busy)} onClick={() => change({ kind })} onKeyDown={event => {
+              const next = event.key === 'ArrowRight' ? (index + 1) % sourceKinds.length : event.key === 'ArrowLeft' ? (index + sourceKinds.length - 1) % sourceKinds.length : event.key === 'Home' ? 0 : event.key === 'End' ? sourceKinds.length - 1 : null
+              if (next !== null) { event.preventDefault(); selectKind(next) }
+            }}><Icon size={21}/><span>{label}</span></button>)}
+          </div>
+          <div id="raw-paste-input-panel" role="tabpanel" aria-labelledby={'raw-paste-tab-' + input.kind}>
+            <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={Boolean(busy)} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/></label>
+            <div className="raw-paste-input-footer"><span>자료의 날짜로 대상 월을 자동 확인합니다.</span><small>수기금액·메모 유지</small></div>
+          </div>
           {preview ? <section className="raw-paste-preview" aria-label="반영 미리보기">
+            {summary?.detectedPeriod ? <div className="raw-paste-detected-period"><strong>{periodLabel(summary.detectedPeriod)}</strong><span>{isAppointments ? '접수 자료' : '판매 자료'}</span></div> : null}
             <div className="raw-paste-counts" role="status"><strong>반영 {summary?.updated ?? 0}건</strong>{isAppointments ? <span>신규 {summary?.newCount ?? 0}건</span> : null}<span>변경 없음 {summary?.unchanged ?? 0}건</span><span>확인 필요 {summary?.held ?? 0}건</span>{isAppointments ? summary?.excluded ? <span>다른 유형 {summary.excluded}건 제외</span> : null : <span>미연결 {summary?.unmatched ?? 0}건</span>}{summary?.outOfScope ? <span>담당 외 {summary.outOfScope}건 제외</span> : null}</div>
             {errors.length ? <ul className="raw-paste-issues">{errors.slice(0, 12).map((issue, index) => <li key={index} className="error">{issue.rowNumber ? `${issue.rowNumber}행 · ` : ''}{issue.message}</li>)}{errors.length > 12 ? <li>외 {errors.length - 12}건 — 원본을 확인해주세요.</li> : null}</ul> : null}
             {warnings.length ? <details className="raw-paste-warnings"><summary>원본 참고 항목 {warnings.length}건</summary><ul>{warnings.slice(0, 30).map((issue, index) => <li key={index}>{issue.rowNumber ? `${issue.rowNumber}행 · ` : ''}{issue.message}</li>)}{warnings.length > 30 ? <li>외 {warnings.length - 30}건</li> : null}</ul></details> : null}
@@ -122,7 +139,7 @@ export function RawPasteImportDialog({ user, initialMonth, canManageAll, assertS
         </>}
         {error ? <p className="raw-paste-error" role="alert">{error}</p> : null}
       </div>
-      <footer><button type="button" className="btn secondary" disabled={busy === 'apply'} onClick={onClose}>{result ? '닫기' : '취소'}</button>{!result ? <><button type="button" className="btn secondary" disabled={Boolean(busy) || !input.text.trim() || !input.period || !input.completeMonth} onClick={() => void run('preview')}>{busy === 'preview' ? '확인 중…' : '내용 확인'}</button>{preview ? <button type="button" className="btn primary" disabled={Boolean(busy) || !ready} onClick={() => void run('apply')}>{busy === 'apply' ? '반영 중…' : `${summary?.updated ?? 0}건 반영`}</button> : null}</> : null}</footer>
+      <footer><button type="button" className="btn secondary" disabled={busy === 'apply'} onClick={onClose}>{result ? '닫기' : '취소'}</button>{!result ? <><button type="button" className="btn secondary" disabled={Boolean(busy) || !input.text.trim()} onClick={() => void run('preview')}>{busy === 'preview' ? '확인 중…' : '내용 확인'}</button>{preview ? <button type="button" className="btn primary" disabled={Boolean(busy) || !ready} onClick={() => void run('apply')}>{busy === 'apply' ? '반영 중…' : `${summary?.updated ?? 0}건 반영`}</button> : null}</> : null}</footer>
     </section>
   </div>
   return typeof document === 'undefined' ? modal : createPortal(modal, document.body)

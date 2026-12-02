@@ -5,6 +5,7 @@ export interface DataPasteInput {
   period: string
   text: string
   completeMonth?: boolean
+  scope?: 'detected-month'
 }
 
 export interface DataPasteRow extends RawPasteRow {
@@ -18,5 +19,5 @@ export interface DataPasteRow extends RawPasteRow {
 export interface DataPastePreviewPlan {
   rows: DataPasteRow[]
   issues: RawPasteIssue[]
-  summary: RawPastePlan['summary'] & { newCount?: number; excluded?: number }
+  summary: RawPastePlan['summary'] & { newCount?: number; excluded?: number; detectedPeriod?: string }
 }

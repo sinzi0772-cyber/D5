@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { buildRawPastePlan, type RawPasteInput, type RawPastePlan } from '../../src/lib/rawPasteImport'
 import { buildAppointmentPastePlan } from '../../src/lib/appointmentPasteImport'
 import type { DataPasteInput } from '../../src/lib/dataPasteTypes'
+import { inferDataPasteScope } from '../../src/lib/dataPasteScope'
 import { isValidDeliveryDate } from '../../src/lib/deliverySchedule'
 import { isPartnerAppointmentType } from '../../src/lib/partnerAppointments'
 import { leadFromDocument } from '../../src/lib/leadDocument'
@@ -50,28 +51,30 @@ function parsedRequest(value: unknown): ImportRequest | null {
   if (!record(value)) return null
   if (value.operation === 'check') return only(value, ['operation']) ? { operation: 'check' } : null
   if (!['preview', 'apply'].includes(String(value.operation)) || !record(value.input)
-    || !only(value.input, ['kind', 'period', 'text', 'completeMonth'])) return null
+    || !only(value.input, ['kind', 'period', 'text', 'completeMonth', 'scope'])) return null
   const input = value.input
+  const autoScope = input.scope === 'detected-month'
   if (!['lumpSum', 'subscription', 'appointments'].includes(String(input.kind)) || typeof input.period !== 'string'
-    || !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(input.period) || typeof input.text !== 'string' || !input.text.trim()
-    || typeof input.completeMonth !== 'boolean' || Buffer.byteLength(input.text, 'utf8') > maxBytes) return null
+    || (autoScope ? input.period !== '' || input.completeMonth !== undefined && input.completeMonth !== false : !/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(input.period) || typeof input.completeMonth !== 'boolean')
+    || input.scope !== undefined && !autoScope || typeof input.text !== 'string' || !input.text.trim()
+    || Buffer.byteLength(input.text, 'utf8') > maxBytes) return null
   if (value.operation === 'preview') return only(value, ['operation', 'input']) ? value as unknown as ImportRequest : null
   return only(value, ['operation', 'input', 'digest', 'previewAt']) && typeof value.digest === 'string'
     && /^[a-f0-9]{64}$/.test(value.digest) && validIso(value.previewAt) ? value as unknown as ImportRequest : null
 }
 function inputHashFor(input: DataPasteInput) {
-  return sha256(JSON.stringify({ kind: input.kind, period: input.period, text: input.text, completeMonth: input.completeMonth }))
+  return sha256(JSON.stringify({ kind: input.kind, period: input.period, text: input.text, completeMonth: input.completeMonth, scope: input.scope }))
 }
 function confirmationFor(actor: RawImportActor, inputHash: string, previewAt: string, documents: RawImportDocument[]) {
   const revisions = documents.map(({ id, updateTime }) => [id, updateTime]).sort((a, b) => a[0].localeCompare(b[0], 'en'))
   return sha256(JSON.stringify({ version: 1, actor, inputHash, previewAt, revisions }))
 }
-function scopedPreview(plan: AnyPastePlan, leads: Lead[], actor: RawImportActor) {
+function scopedPreview(plan: AnyPastePlan, leads: Lead[], actor: RawImportActor, detectedPeriod?: string) {
   const canManageAll = globalRoles.includes(actor.role)
   const ownedIds = new Set(leads.filter(lead => lead.managerEmployeeNo === actor.employeeNo).map(lead => lead.id))
   const rows = canManageAll ? plan.rows : plan.rows.filter(row => row.disposition !== 'out-of-scope' && (!row.leadId || ownedIds.has(row.leadId)))
     .map(row => row.leadId ? row : { customerName: row.customerName, phoneLast4: row.phoneLast4, disposition: row.disposition, reason: row.reason })
-  return { summary: plan.summary, rows, issues: plan.issues }
+  return { summary: { ...plan.summary, ...(detectedPeriod ? { detectedPeriod } : {}) }, rows, issues: plan.issues }
 }
 function assertDerivedMoneyPatches(patches: { leadId: string; fields: Data }[], leads: Lead[], documents: RawImportDocument[], input: RawPasteInput) {
   const byId = new Map(leads.map(lead => [lead.id, lead]))
@@ -234,6 +237,11 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       const actor: RawImportActor = { uid, employeeNo, role: profile.role }
       const canManageAll = globalRoles.includes(actor.role)
       if (payload.operation === 'check') return json({ ready: true, scope: canManageAll ? 'all' : 'assigned' })
+      const autoScope = payload.input.scope === 'detected-month'
+      const detected = autoScope ? inferDataPasteScope(payload.input) : null
+      const scopeError = detected?.issues.find(issue => issue.blocking)
+      if (scopeError || detected && !detected.period) throw new RawImportRequestError(400, 'IMPORT_SCOPE_INVALID', scopeError?.message ?? '자료의 대상 월을 확인할 수 없습니다.')
+      const resolvedInput: DataPasteInput = autoScope ? { ...payload.input, period: detected!.period! } : payload.input
       const inputHash = inputHashFor(payload.input)
       const previewAt = payload.operation === 'preview' ? now : payload.previewAt
       if (payload.operation === 'apply' && (Date.parse(now) - Date.parse(previewAt) > confirmationLifetimeMs || Date.parse(previewAt) > Date.parse(now) + 60_000)) {
@@ -253,18 +261,18 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       const leads = documents.map(({ id, data }) => leadFromDocument(id, data))
       const digest = confirmationFor(actor, inputHash, previewAt, documents)
       if (payload.operation === 'apply' && digest !== payload.digest) throw new RawImportRequestError(409, 'IMPORT_CUSTOMERS_CHANGED', '확인한 뒤 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
-      const options = { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo }
+      const options = { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo, ...(autoScope ? { validatedScope: 'detected-month' as const } : {}) }
       let plan: AnyPastePlan, patches: SafeChange[], creates: SafeChange[] = []
       if (payload.input.kind === 'appointments') {
-        const appointmentPlan = buildAppointmentPastePlan({ ...payload.input, kind: 'appointments' }, documents, { ...options, hash: sha256, actorId: uid })
+        const appointmentPlan = buildAppointmentPastePlan({ ...resolvedInput, kind: 'appointments' }, documents, { ...options, hash: sha256, actorId: uid })
         plan = appointmentPlan
-        ;({ patches, creates } = checkedAppointmentChanges(appointmentPlan, documents, actor, payload.input, previewAt))
+        ;({ patches, creates } = checkedAppointmentChanges(appointmentPlan, documents, actor, resolvedInput, previewAt))
       } else {
-        const salesInput: RawPasteInput = { ...payload.input, kind: payload.input.kind }
+        const salesInput: RawPasteInput = { ...resolvedInput, kind: payload.input.kind }
         plan = buildRawPastePlan(salesInput, leads, options)
         patches = checkedPatches(plan, leads, documents, actor, salesInput)
       }
-      if (payload.operation === 'preview') return json({ plan: scopedPreview(plan, leads, actor), digest, previewAt })
+      if (payload.operation === 'preview') return json({ plan: scopedPreview(plan, leads, actor, autoScope ? resolvedInput.period : undefined), digest, previewAt })
       if (plan.issues.some(issue => issue.blocking) || !plan.summary.ready) throw new RawImportRequestError(409, 'IMPORT_HAS_ERRORS', '자료의 확인 항목을 수정한 뒤 다시 반영해주세요.')
       if (!patches.length && !creates.length) return json({ changedCount: 0, changedDocumentCount: 0, publicationCount: 0, alreadyApplied: false })
       const changedPartners = new Set([...patches.map(({ leadId }) => canonicalPartnerName(leads.find(lead => lead.id === leadId)!.partnerName)), ...creates.map(({ fields }) => canonicalPartnerName(String(fields.partnerName)))])
@@ -286,7 +294,7 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       for (const patch of patches) tx.updateLead(patch.leadId, patch.fields)
       for (const creation of creates) tx.createLead(creation.leadId, creation.fields)
       for (const { partnerId, publication } of publications) tx.setPublication(partnerId, publication as unknown as Data)
-      tx.createImport(importId!, { actorUid: uid, employeeNo, role: actor.role, kind: payload.input.kind, period: payload.input.period,
+      tx.createImport(importId!, { actorUid: uid, employeeNo, role: actor.role, kind: payload.input.kind, period: resolvedInput.period,
         sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length })
       return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length, alreadyApplied: false })
     })

@@ -115,3 +115,16 @@ assert.deepEqual(documents.find(document => document.id === 'group-alias')!.data
 assert.equal(after.appointmentType, '이업종제휴'); assert.equal(after.visitScheduledDate, '2026-11-05')
 assert.match(String(after.appointmentSourceId), /^nov2026-[a-f0-9]{64}$/)
 console.log('Appointment import API: global deterministic creation, manager update-only, excluded scopes/types, no purchase inference, preview/apply/version proof, races, atomic schema2 publication, idempotency and immutable existing money/memos/groups passed')
+
+profile.role = 'admin'; documents = []; imports = new Map(); publications = new Map()
+const autoInput = { ...input(row()), period: '', completeMonth: false, scope: 'detected-month' }
+const autoShown = await request({ operation: 'preview', input: autoInput })
+assert.equal(autoShown.status, 200, await autoShown.clone().text())
+const autoPreview = await autoShown.json()
+assert.equal(autoPreview.plan.summary.detectedPeriod, '2026-11')
+assert.equal(autoPreview.plan.summary.newCount, 1)
+const autoApply = await request({ operation: 'apply', input: autoInput, digest: autoPreview.digest, previewAt: autoPreview.previewAt })
+assert.equal(autoApply.status, 200, await autoApply.clone().text())
+assert.match(documents[0].id, /^appointment-202611-/)
+assert.equal([...imports.values()][0].period, '2026-11')
+assert.equal((await request({ operation: 'preview', input: { ...autoInput, text: input(row(), row({date:'2026-12-03'})).text } })).status, 400)
