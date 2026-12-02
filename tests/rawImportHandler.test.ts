@@ -6,6 +6,7 @@ import { leadFromDocument } from '../src/lib/leadDocument'
 import { caseBasisFor, financialCaseLeadFor } from '../src/lib/caseBasis'
 import { expectedLumpSumRebateFor, subscriptionAmountFor } from '../src/lib/salesFinance'
 import { parsePartnerPublication } from '../src/lib/partnerPublication'
+import { customerIdentityKey } from '../src/lib/salesRaw'
 
 type Data = Record<string, unknown>
 const uid = 'test-staff'
@@ -204,3 +205,25 @@ assert.equal(documents[0].data.note, '수기 메모 유지')
 const autoBad = { ...autoInput, text: autoInput.text + '\n' + sourceRow('other', '가나다', '01012341234').map(value => value === '2026-11-03' ? '2026-12-03' : value).join('\t') }
 assert.equal((await request({ operation: 'preview', input: autoBad })).status, 400)
 assert.equal((await request({ operation: 'preview', input: { ...autoInput, completeMonth: true } })).status, 400, 'Automatic mode cannot smuggle a full-month attestation')
+
+// File comparison remains available when a separate customer update exceeds its bound.
+profile.role = 'admin'
+const bulkRows = Array.from({ length: 451 }, (_, index) => {
+  const name = '합성고객' + index, suffix = String(3000 + index)
+  return { name, suffix, row: sourceRow('bulk-' + index, name, '0100000' + suffix) }
+})
+reset(bulkRows.map(({ name, suffix }, index) => seed('bulk-' + index, customerIdentityKey(name, suffix).split('|')[0], suffix)))
+const bulkInput = { ...input, text: [header, ...bulkRows.map(item => item.row)].map(row => row.join('\t')).join('\n') }
+const beforeBulk = commits
+const boundedPreviewResponse = await request({ operation: 'preview', input: bulkInput })
+assert.equal(boundedPreviewResponse.status, 200, 'A customer-write guard is not a source comparison failure')
+const boundedPreview = await boundedPreviewResponse.json()
+assert(boundedPreview.sourceComparison && Array.isArray(boundedPreview.sourceComparison.differences))
+assert.equal(boundedPreview.plan.summary.ready, false)
+assert.equal(boundedPreview.applyMessage, '고객 반영은 별도 확인이 필요합니다.')
+assert.equal(commits, beforeBulk, 'Comparing never writes any customer or source record')
+const boundedApply = await request({ operation: 'apply', input: bulkInput, digest: boundedPreview.digest, previewAt: boundedPreview.previewAt })
+assert.equal(boundedApply.status, 413, 'The exact same financial-write bound is still enforced on apply')
+assert.equal(commits, beforeBulk)
+assert(!JSON.stringify(boundedPreview.sourceComparison).includes('0100000'), 'Raw comparison does not publish full original phone values')
+console.log('Source comparison API: independent preview result with customer-write guards preserved on apply passed')

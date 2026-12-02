@@ -1,10 +1,13 @@
 import type { User } from 'firebase/auth'
 import type { DataPasteInput, DataPastePreviewPlan } from './dataPasteTypes'
+import type { SourceComparison } from './sourceComparison'
 
 export interface RawPastePreview {
   plan: DataPastePreviewPlan
   digest: string
   previewAt: string
+  sourceComparison?: SourceComparison
+  applyMessage?: string
 }
 export interface RawPasteApplied {
   changedCount: number

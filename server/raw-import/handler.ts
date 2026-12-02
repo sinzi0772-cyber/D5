@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { compareSource } from './source-comparison'
 import { buildRawPastePlan, type RawPasteInput, type RawPastePlan } from '../../src/lib/rawPasteImport'
 import { buildAppointmentPastePlan } from '../../src/lib/appointmentPasteImport'
 import type { DataPasteInput } from '../../src/lib/dataPasteTypes'
@@ -270,17 +271,31 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       const digest = confirmationFor(actor, inputHash, previewAt, documents)
       if (payload.operation === 'apply' && digest !== payload.digest) throw new RawImportRequestError(409, 'IMPORT_CUSTOMERS_CHANGED', '확인한 뒤 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
       const options = { now: previewAt, sourceHash: sha256(payload.input.text), canManageAll, actorEmployeeNo: employeeNo, ...(autoScope ? { validatedScope: 'detected-month' as const } : {}) }
-      let plan: AnyPastePlan, patches: SafeChange[], creates: SafeChange[] = []
+      let plan: AnyPastePlan, patches: SafeChange[] = [], creates: SafeChange[] = [], applyMessage: string | undefined
       if (payload.input.kind === 'appointments') {
         const appointmentPlan = buildAppointmentPastePlan({ ...resolvedInput, kind: 'appointments' }, documents, { ...options, hash: sha256, actorId: uid })
         plan = appointmentPlan
-        ;({ patches, creates } = checkedAppointmentChanges(appointmentPlan, documents, actor, resolvedInput, previewAt))
+        try { ({ patches, creates } = checkedAppointmentChanges(appointmentPlan, documents, actor, resolvedInput, previewAt)) }
+        catch (caught) {
+          if (payload.operation !== 'preview' || !(caught instanceof RawImportRequestError)) throw caught
+          plan = { ...plan, summary: { ...plan.summary, ready: false } }
+          applyMessage = '고객 반영은 별도 확인이 필요합니다.'
+        }
       } else {
         const salesInput: RawPasteInput = { ...resolvedInput, kind: payload.input.kind }
         plan = buildRawPastePlan(salesInput, leads, options)
-        patches = checkedPatches(plan, leads, documents, actor, salesInput)
+        try { patches = checkedPatches(plan, leads, documents, actor, salesInput) }
+        catch (caught) {
+          if (payload.operation !== 'preview' || !(caught instanceof RawImportRequestError)) throw caught
+          plan = { ...plan, summary: { ...plan.summary, ready: false } }
+          applyMessage = '고객 반영은 별도 확인이 필요합니다.'
+        }
       }
-      if (payload.operation === 'preview') return json({ plan: scopedPreview(plan, leads, actor, autoScope ? resolvedInput.period : undefined), digest, previewAt })
+      if (payload.operation === 'preview') {
+        const allowedIdentities = canManageAll ? undefined : new Set(leads.filter(lead => lead.managerEmployeeNo === employeeNo).map(lead => customerIdentityKey(lead.customerName, lead.phoneLast4)))
+        const sourceComparison = compareSource(resolvedInput, allowedIdentities ? { allowedIdentities } : undefined)
+        return json({ plan: scopedPreview(plan, leads, actor, autoScope ? resolvedInput.period : undefined), sourceComparison, digest, previewAt, ...(applyMessage ? { applyMessage } : {}) })
+      }
       if (plan.issues.some(issue => issue.blocking) || !plan.summary.ready) throw new RawImportRequestError(409, 'IMPORT_HAS_ERRORS', '자료의 확인 항목을 수정한 뒤 다시 반영해주세요.')
       if (!patches.length && !creates.length) return json({ changedCount: 0, changedDocumentCount: 0, publicationCount: 0, alreadyApplied: false })
       const changedPartners = new Set([...patches.map(({ leadId }) => canonicalPartnerName(leads.find(lead => lead.id === leadId)!.partnerName)), ...creates.map(({ fields }) => canonicalPartnerName(String(fields.partnerName)))])
