@@ -34,16 +34,48 @@ export class RawPasteRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
+const canceledRequest = () => new DOMException('The request was aborted.', 'AbortError')
+const assertNotAborted = (signal?: AbortSignal) => { if (signal?.aborted) throw canceledRequest() }
+
+/** Firebase token refresh and body decoding do not themselves observe fetch's signal. */
+function abortable<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  assertNotAborted(signal)
+  if (!signal) return work()
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const finish = (complete: () => void) => {
+      if (settled) return
+      settled = true
+      signal.removeEventListener('abort', onAbort)
+      complete()
+    }
+    const onAbort = () => finish(() => reject(canceledRequest()))
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) { onAbort(); return }
+    void Promise.resolve().then(() => { assertNotAborted(signal); return work() })
+      .then(value => finish(() => resolve(value)), caught => finish(() => reject(caught)))
+  })
+}
+
 async function requestImport(user: User, payload: object, assertSession: () => void, signal?: AbortSignal) {
+  assertNotAborted(signal)
   assertSession()
-  const token = await user.getIdToken()
+  const token = await abortable(() => user.getIdToken(), signal)
+  assertNotAborted(signal)
   assertSession()
-  const response = await fetch('/api/raw-import', {
+  const response = await abortable(() => fetch('/api/raw-import', {
     method: 'POST', redirect: 'error', signal,
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(payload),
-  })
-  const data = await response.json().catch(() => null)
+  }), signal)
+  let data
+  try { data = await abortable(() => response.json(), signal) }
+  catch (caught) {
+    assertNotAborted(signal)
+    if (caught instanceof Error && caught.name === 'AbortError') throw caught
+    data = null
+  }
+  assertNotAborted(signal)
   assertSession()
   if (!response.ok || !data) throw new RawPasteRequestError(
     typeof data?.message === 'string' ? data.message : '서버 응답을 확인하지 못했습니다. 다시 내용을 확인해주세요.', response.status,

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ClipboardPaste, FileSpreadsheet, NotebookPen, Repeat2, Undo2, X } from 'lucide-react'
 import type { User } from 'firebase/auth'
-import type { DataPasteInput } from '../lib/dataPasteTypes'
-import { applyRawPaste, checkRawPaste, previewRawPaste, undoRawPaste, RawPasteRequestError, type RawPasteApplied, type RawPasteLastImport, type RawPastePreview, type RawPasteUndone } from '../lib/rawPasteClient'
+import type { DataPasteInput, DataPasteRow } from '../lib/dataPasteTypes'
+import { applyRawPaste, checkRawPaste, previewRawPaste, undoRawPaste, type RawPasteApplied, type RawPasteLastImport, type RawPastePreview, type RawPasteUndone } from '../lib/rawPasteClient'
 import './RawPasteImportDialog.css'
 
 const dispositionOrder: Record<string, number> = { update: 0, held: 1, unchanged: 2, unmatched: 3, 'out-of-scope': 4 }
@@ -13,6 +13,15 @@ const sourceKinds = [
   { kind: 'appointments', label: '약속사항 관리', icon: NotebookPen },
 ] as const
 const periodLabel = (period?: string) => period ? period.replace(/^(\d{4})-(\d{2})$/, (_, year, month) => year + '년 ' + Number(month) + '월') : ''
+const amountLabel = (amount: number) => amount.toLocaleString('ko-KR') + '원'
+const rowDetail = (row: DataPasteRow, kind: DataPasteInput['kind']) => {
+  if (row.disposition === 'held') return row.reason || '고객 연결을 확인해주세요.'
+  if (kind === 'appointments') return row.action === 'create' ? '신규 고객 등록' : '접수 정보 보완'
+  if (row.newAmount === undefined) return '전산 내역 갱신'
+  if (row.previousAmount === row.newAmount) return '금액 동일 ' + amountLabel(row.newAmount) + ' · 전산 내역 갱신'
+  const label = kind === 'subscription' ? '구독 기준금액 ' : '판매금액 '
+  return label + (row.previousAmount === undefined ? '기존 없음' : amountLabel(row.previousAmount)) + ' → ' + amountLabel(row.newAmount)
+}
 
 export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, onReverted }: {
   user: User
@@ -26,11 +35,9 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const [busy, setBusy] = useState<'preview' | 'apply' | 'undo' | null>(null)
   const [error, setError] = useState('')
   const [errorKind, setErrorKind] = useState<'preview' | 'operation'>('preview')
-  const [previewFailed, setPreviewFailed] = useState(false)
-  const [result, setResult] = useState<{ mode: 'saved' | 'undone'; count: number; repeat: boolean } | null>(null)
+  const [result, setResult] = useState<{ mode: 'saved' | 'undone'; count: number; repeat: boolean; saved?: DataPasteRow[]; pending?: DataPasteRow[] } | null>(null)
   const [lastImport, setLastImport] = useState<RawPasteLastImport | null>(null)
   const [undoConfirm, setUndoConfirm] = useState(false)
-  const [reviewNonce, setReviewNonce] = useState(0)
   const [historyNonce, setHistoryNonce] = useState(0)
   const [historyError, setHistoryError] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -39,12 +46,11 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const request = useRef<AbortController | null>(null)
   const mounted = useRef(true)
   const isApplying = useRef(false)
-  const reviewedInput = useRef('')
   const latestSessionCheck = useRef(assertSession)
   latestSessionCheck.current = assertSession
   const latestUndoState = useRef({ lastImport, undoConfirm })
   latestUndoState.current = { lastImport, undoConfirm }
-  const isMutating = busy === 'apply' || busy === 'undo'
+  const isMutating = busy !== null
   const confirmButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -95,47 +101,11 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
 
   useEffect(() => { if (undoConfirm) confirmButton.current?.focus() }, [undoConfirm])
 
-  useEffect(() => {
-    if (result || undoConfirm || !input.text.trim()) return
-    const controller = new AbortController()
-    let active = true
-    let deadline: number | undefined
-    setPreview(null); reviewedInput.current = ''; setBusy('preview'); setError(''); setErrorKind('preview'); setPreviewFailed(false)
-    request.current = controller
-    const timer = window.setTimeout(() => {
-      deadline = window.setTimeout(() => controller.abort(), 55_000)
-      void (async () => {
-        try {
-          if (new TextEncoder().encode(JSON.stringify(input)).length > 3_900_000) throw new Error('붙여넣은 자료가 너무 큽니다. 필요한 자료 열을 선택해 다시 복사해주세요.')
-          const next = await previewRawPaste(user, input, () => latestSessionCheck.current(), controller.signal)
-          if (active) { reviewedInput.current = JSON.stringify(input); setPreview(next); setShowAll(false) }
-        } catch (caught) {
-          if (!active) return
-          setErrorKind('preview')
-          setPreviewFailed(!(caught instanceof RawPasteRequestError && caught.status === 400))
-          setError(caught instanceof Error && caught.name !== 'AbortError' ? caught.message : '검토가 지연되고 있습니다. 다시 검토해주세요.')
-          if (caught instanceof RawPasteRequestError && caught.status === 401) setInput(previous => ({ ...previous, text: '' }))
-        } finally {
-          if (deadline !== undefined) window.clearTimeout(deadline)
-          if (active) setBusy(current => current === 'preview' ? null : current)
-          if (request.current === controller) request.current = null
-        }
-      })()
-    }, 650)
-    return () => {
-      active = false; controller.abort(); window.clearTimeout(timer)
-      if (deadline !== undefined) window.clearTimeout(deadline)
-      if (request.current === controller) request.current = null
-      setBusy(current => current === 'preview' ? null : current)
-    }
-  }, [input, reviewNonce, result, undoConfirm, user.uid])
-
   const change = (next: Partial<DataPasteInput>) => {
     if (isApplying.current) return
     request.current?.abort()
-    reviewedInput.current = ''
     setInput(previous => ({ ...previous, ...next }))
-    setPreview(null); setError(''); setPreviewFailed(false); setShowAll(false)
+    setPreview(null); setError(''); setShowAll(false)
   }
   const selectKind = (index: number) => {
     const kind = sourceKinds[index].kind
@@ -144,36 +114,44 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   }
   const run = async (operation: 'apply' | 'undo') => {
     if (isApplying.current) return
-    if (operation === 'apply' && (!preview?.plan.summary.ready || !preview.plan.summary.updated || reviewedInput.current !== JSON.stringify(input))) return
+    if (operation === 'apply' && !input.text.trim()) return
     if (operation === 'undo' && (!lastImport?.canUndo || !undoConfirm)) return
     isApplying.current = true
-    setBusy(operation); setError(''); setErrorKind('operation')
+    setBusy(operation === 'apply' ? 'preview' : 'undo'); setError(''); setErrorKind(operation === 'apply' ? 'preview' : 'operation')
     const controller = new AbortController()
     request.current = controller
-    const timer = window.setTimeout(() => controller.abort(), 55_000)
+    let stage: 'preview' | 'apply' | 'undo' = operation === 'apply' ? 'preview' : 'undo'
+    let timer = window.setTimeout(() => controller.abort(), 55_000)
     try {
-      if (operation === 'apply' && preview) {
-        const applied = await applyRawPaste(user, input, preview, () => latestSessionCheck.current(), controller.signal)
+      if (operation === 'apply') {
+        setPreview(null); setShowAll(false)
+        if (new TextEncoder().encode(JSON.stringify(input)).length > 3_900_000) throw new Error('붙여넣은 자료가 너무 큽니다. 필요한 자료 열을 선택해 다시 복사해주세요.')
+        const next = await previewRawPaste(user, input, () => latestSessionCheck.current(), controller.signal)
+        if (!mounted.current || controller.signal.aborted) return
+        setPreview(next)
+        if (!next.plan.summary.ready || !next.plan.summary.updated) return
+        window.clearTimeout(timer); timer = window.setTimeout(() => controller.abort(), 55_000)
+        stage = 'apply'; setBusy('apply'); setErrorKind('operation')
+        const applied = await applyRawPaste(user, input, next, () => latestSessionCheck.current(), controller.signal)
         if (!mounted.current) return
         const undone = Boolean(applied.alreadyUndone)
-        setResult({ mode: undone ? 'undone' : 'saved', count: applied.changedCount, repeat: undone || Boolean(applied.alreadyApplied) })
-        if (applied.importId) setLastImport({ importId: applied.importId, kind: input.kind, period: preview.plan.summary.detectedPeriod || input.period, changedCount: applied.changedCount, appliedAt: new Date().toISOString(), canUndo: Boolean(applied.canUndo) })
-        setInput(previous => ({ ...previous, text: '' })); setPreview(null); reviewedInput.current = ''
+        const pending = next.plan.rows.filter(row => row.disposition === 'held')
+        setResult({ mode: undone ? 'undone' : 'saved', count: applied.changedCount, repeat: undone || Boolean(applied.alreadyApplied), saved: undone ? [] : next.plan.rows.filter(row => row.disposition === 'update'), pending: undone ? [] : pending })
+        if (applied.importId) setLastImport({ importId: applied.importId, kind: input.kind, period: next.plan.summary.detectedPeriod || input.period, changedCount: applied.changedCount, appliedAt: new Date().toISOString(), canUndo: Boolean(applied.canUndo) })
+        setInput(previous => ({ ...previous, text: '' })); setPreview(null)
         if (!undone) onApplied(applied)
         setHistoryNonce(value => value + 1)
-      } else if (operation === 'undo' && lastImport) {
+      } else if (lastImport) {
         const reverted = await undoRawPaste(user, lastImport.importId, () => latestSessionCheck.current(), controller.signal)
         if (!mounted.current) return
         setLastImport(previous => previous ? { ...previous, canUndo: false } : null)
         setResult({ mode: 'undone', count: reverted.restoredCount, repeat: reverted.alreadyUndone })
-        setUndoConfirm(false); setPreview(null); reviewedInput.current = ''; setReviewNonce(value => value + 1)
+        setUndoConfirm(false); setPreview(null)
         onReverted(reverted)
       }
     } catch (caught) {
       if (!mounted.current) return
-      setErrorKind('operation')
-      setError(caught instanceof Error && caught.name !== 'AbortError' ? caught.message : '응답이 지연되고 있습니다. 최근 저장 내역을 확인한 뒤 다시 시도해주세요.')
-      if (operation === 'apply') { setPreview(null); reviewedInput.current = '' }
+      setError(caught instanceof Error && caught.name !== 'AbortError' ? caught.message : stage === 'preview' ? '검토가 지연되고 있습니다. 저장하기를 눌러 다시 확인해주세요.' : '응답이 지연되고 있습니다. 최근 저장 내역을 확인한 뒤 다시 시도해주세요.')
       setHistoryNonce(value => value + 1)
     } finally {
       window.clearTimeout(timer); isApplying.current = false
@@ -186,15 +164,19 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const matchingCount = rows.filter(row => row.disposition === 'unchanged').length
   const differentRows = rows.filter(row => row.disposition !== 'unchanged').sort((left, right) => dispositionOrder[left.disposition] - dispositionOrder[right.disposition])
   const visibleRows = showAll ? differentRows : differentRows.slice(0, 30)
-  const hasDataError = Boolean(summary?.errorCount || error && errorKind === 'preview' && !previewFailed)
-  const ready = Boolean(summary?.ready && summary.updated > 0)
+  const heldRows = differentRows.filter(row => row.disposition === 'held')
+  const updatedRows = differentRows.filter(row => row.disposition === 'update')
+  const blockingIssue = preview?.plan.issues.find(issue => issue.blocking || issue.severity === 'error')
+  const hasDataError = Boolean(summary?.errorCount || error && errorKind === 'preview')
+  const previewMessage = error && errorKind === 'preview' ? error : blockingIssue?.message
+  const ready = Boolean(input.text.trim())
 
   const modal = <div className="raw-paste-overlay">
     <button type="button" className="raw-paste-scrim" tabIndex={-1} aria-label="자료 업데이트 닫기" disabled={isMutating} onClick={onClose}/>
     <section ref={dialog} className="raw-paste-dialog" role="dialog" aria-modal="true" aria-labelledby="raw-paste-title" tabIndex={-1} aria-busy={Boolean(busy)}>
       <header><div><ClipboardPaste size={20}/><h2 id="raw-paste-title">자료 업데이트</h2></div><button ref={closeButton} type="button" aria-label="닫기" disabled={isMutating} onClick={onClose}><X size={20}/></button></header>
       <div className="raw-paste-body">
-        {undoConfirm && lastImport ? <section className="raw-paste-undo-confirm" aria-label="최근 저장 원복 확인"><Undo2 size={28}/><h3>최근 저장을 원복할까요?</h3><p><strong>{periodLabel(lastImport.period)} · {sourceKinds.find(source => source.kind === lastImport.kind)?.label}</strong></p><p>{lastImport.changedCount}건을 이번 저장 전 상태로 되돌립니다.</p><small>저장 후 수정되거나 연결된 고객이 있으면 원복을 중단합니다.</small></section> : result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.mode === 'undone' ? result.repeat ? '이미 원복한 저장입니다.' : result.count + '건을 원복했습니다.' : result.repeat ? '이미 저장된 자료입니다.' : result.count + '건을 저장했습니다.'}</h3><p>{result.mode === 'undone' ? '고객 목록과 업체 화면을 저장 전 기준으로 갱신했습니다.' : '고객 목록과 업체 예상 수수료에 적용됐습니다.'}</p><button type="button" className="btn secondary" onClick={() => setResult(null)}>다른 자료 저장</button></div> : <>
+        {undoConfirm && lastImport ? <section className="raw-paste-undo-confirm" aria-label="최근 저장 원복 확인"><Undo2 size={28}/><h3>최근 저장을 원복할까요?</h3><p><strong>{periodLabel(lastImport.period)} · {sourceKinds.find(source => source.kind === lastImport.kind)?.label}</strong></p><p>{lastImport.changedCount}건을 이번 저장 전 상태로 되돌립니다.</p><small>저장 후 수정되거나 연결된 고객이 있으면 원복을 중단합니다.</small></section> : result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.mode === 'undone' ? result.repeat ? '이미 원복한 저장입니다.' : result.count + '건을 원복했습니다.' : result.repeat ? '이미 저장된 자료입니다.' : result.count + '건을 저장했습니다.'}</h3><p>{result.mode === 'undone' ? '고객 목록과 업체 화면을 저장 전 기준으로 갱신했습니다.' : '고객 목록과 업체 예상 수수료에 적용됐습니다.'}</p>{result.saved?.length ? <div className="raw-paste-pending raw-paste-saved"><strong>저장된 내용 {result.saved.length}건</strong><ul>{result.saved.map((row, index) => <li key={(row.leadId || '') + ':' + index}><b>{row.customerName} / {row.phoneLast4}</b><span>{rowDetail(row, input.kind)}</span></li>)}</ul></div> : null}{result.pending?.length ? <div className="raw-paste-pending"><strong>확인 필요 {result.pending.length}건 · 저장 보류</strong><ul>{result.pending.map((row, index) => <li key={(row.leadId || '') + ':' + index}><b>{row.customerName} / {row.phoneLast4}</b><span>{rowDetail(row, input.kind)}</span></li>)}</ul></div> : null}<button type="button" className="btn secondary" onClick={() => setResult(null)}>다른 자료 저장</button></div> : <>
           <div className="raw-paste-source-tabs" role="tablist" aria-label="자료 종류">
             {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={isMutating} onClick={() => change({ kind })} onKeyDown={event => {
               const next = event.key === 'ArrowRight' ? (index + 1) % sourceKinds.length : event.key === 'ArrowLeft' ? (index + sourceKinds.length - 1) % sourceKinds.length : event.key === 'Home' ? 0 : event.key === 'End' ? sourceKinds.length - 1 : null
@@ -207,19 +189,23 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
           {(preview || busy === 'preview' || error && errorKind === 'preview') ? <section className="raw-paste-review" aria-label="검토 결과">
             <div className="raw-paste-verdicts" role="status">
               {summary?.detectedPeriod ? <span className="raw-paste-review-period">{periodLabel(summary.detectedPeriod)}</span> : null}
-              {busy === 'preview' ? <span className="raw-paste-checking">검토 중…</span> : error && errorKind === 'preview' && previewFailed ? <span className="raw-paste-checking">검토 실패</span> : <>
+              {busy === 'preview' ? <span className="raw-paste-checking">검토 중…</span> : <>
+                {error && errorKind === 'preview' ? <strong className="raw-paste-verdict different">검토 실패</strong> : null}
                 {preview && !rows.length && !hasDataError ? <span className="raw-paste-checking">대상 없음</span> : null}
                 {matchingCount > 0 ? <strong className="raw-paste-verdict match"><Check size={15} aria-hidden="true"/>맞음 {matchingCount}건</strong> : null}
-                {differentRows.length > 0 || hasDataError ? <strong className="raw-paste-verdict different"><X size={15} aria-hidden="true"/>다름{differentRows.length > 0 ? ' ' + differentRows.length + '건' : ''}</strong> : null}
+                {updatedRows.length > 0 ? <strong className="raw-paste-verdict different">변경 {updatedRows.length}건</strong> : null}
+                {heldRows.length > 0 ? <strong className="raw-paste-verdict different">확인 필요 {heldRows.length}건</strong> : null}
               </>}
-              {error && errorKind === 'preview' && busy !== 'preview' ? <button type="button" className="raw-paste-retry" onClick={() => setReviewNonce(value => value + 1)}>다시 검토</button> : null}
             </div>
-            {differentRows.length > 0 && busy !== 'preview' ? <><div className="raw-paste-table-scroll raw-paste-differences"><table aria-label="다른 자료"><thead><tr><th>고객</th><th>결과</th></tr></thead><tbody>{visibleRows.map((row, index) => <tr key={(row.leadId || '') + ':' + index}><td><strong>{row.customerName || '고객 미확인'}{row.phoneLast4 ? ' / ' + row.phoneLast4 : ''}</strong></td><td><span className="raw-paste-disposition different">다름</span></td></tr>)}</tbody></table></div>{differentRows.length > 30 ? <button type="button" className="raw-paste-more" onClick={() => setShowAll(value => !value)}>{showAll ? '접기' : '전체 ' + differentRows.length + '건 보기'}</button> : null}</> : null}
+            {previewMessage && busy !== 'preview' ? <p className="raw-paste-error" role="alert">{previewMessage}</p> : null}
+            {preview && !summary?.updated && !heldRows.length && !hasDataError && matchingCount > 0 && !busy ? <p className="raw-paste-nochange" role="status">이미 반영된 자료입니다. 변경사항이 없습니다.</p> : null}
+            {heldRows.length > 0 && !summary?.updated && !hasDataError && !busy ? <p className="raw-paste-nochange" role="status">확인이 필요한 항목은 저장하지 않았습니다.</p> : null}
+            {differentRows.length > 0 && busy !== 'preview' ? <><div className="raw-paste-table-scroll raw-paste-differences"><table aria-label="다른 자료"><thead><tr><th>고객</th><th>변경 내용</th></tr></thead><tbody>{visibleRows.map((row, index) => <tr key={(row.leadId || '') + ':' + index}><td><strong>{row.customerName || '고객 미확인'}{row.phoneLast4 ? ' / ' + row.phoneLast4 : ''}</strong></td><td><span className="raw-paste-disposition different">{row.disposition === 'held' ? '확인 필요 · 저장 보류' : '저장 대상'}</span><small className="raw-paste-change-detail">{rowDetail(row, input.kind)}</small></td></tr>)}</tbody></table></div>{differentRows.length > 30 ? <button type="button" className="raw-paste-more" onClick={() => setShowAll(value => !value)}>{showAll ? '접기' : '전체 ' + differentRows.length + '건 보기'}</button> : null}</> : null}
           </section> : null}
         </>}
         {!result && !undoConfirm && lastImport?.canUndo ? <p className="raw-paste-last-save">최근 저장 · {periodLabel(lastImport.period)} · {sourceKinds.find(source => source.kind === lastImport.kind)?.label} · {lastImport.changedCount}건</p> : null}
         {historyError ? <p className="raw-paste-history-error">{historyError} <button type="button" disabled={isMutating} onClick={() => setHistoryNonce(value => value + 1)}>다시 불러오기</button></p> : null}
-        {error && errorKind === 'operation' ? <p className="raw-paste-error" role="alert">{error}{!isMutating && !undoConfirm ? <button type="button" className="raw-paste-retry" onClick={() => setReviewNonce(value => value + 1)}>다시 검토</button> : null}</p> : null}
+        {error && errorKind === 'operation' ? <p className="raw-paste-error" role="alert">{error}</p> : null}
       </div>
       <footer>
         <button type="button" className="btn secondary" disabled={isMutating} onClick={() => undoConfirm ? setUndoConfirm(false) : onClose()}>{undoConfirm ? '돌아가기' : '닫기'}</button>
