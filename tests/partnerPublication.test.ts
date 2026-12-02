@@ -330,3 +330,20 @@ assert.deepEqual(legacyParsed.months.map(month => ({ month: month.intakeMonth, f
 for (const schemaVersion of [0, -1, 3, 2.1, '2', null, undefined]) {
   assert.equal(parsePartnerPublication({ ...publication, schemaVersion }, IWEDDING_PARTNER_ID), null, 'Unknown or coerced publication versions fail closed')
 }
+// Delivery progress is an optional safe label; all financial projections remain identical.
+const deliveryBase = { ...lead('delivery-progress-proof'), purchaseType: '일시불' as const, subscriptionAmount: undefined, subscriptionRawPeriods: undefined }
+const deliveryPeriod = deliveryBase.salesRawPeriods!['2026-09']
+for (const [completed, label] of [[2, '배송완료'], [1, '일부 배송완료'], [0, '배송 확인 중']] as const) {
+  const withProof = { ...deliveryBase, salesRawPeriods: { '2026-09': { ...deliveryPeriod, deliveryItemCount: 2, deliveryCompletedItemCount: completed } } }
+  const safe = buildPartnerPublication([withProof], IWEDDING_PARTNER_ID, publishedAt)
+  const customer = safe.months[0].customers[0]
+  assert.equal(customer.deliveryProgress, label)
+  assert.deepEqual(parsePartnerPublication(safe, IWEDDING_PARTNER_ID), safe)
+  assert.equal(customer.expectedCommission, buildPartnerPublication([deliveryBase], IWEDDING_PARTNER_ID, publishedAt).months[0].customers[0].expectedCommission)
+  assert(!JSON.stringify(safe).includes('deliveryItemCount'))
+  const invalid = JSON.parse(JSON.stringify(safe))
+  invalid.months[0].customers[0].deliveryProgress = ['배송완료']
+  assert.equal(parsePartnerPublication(invalid, IWEDDING_PARTNER_ID), null)
+  invalid.months[0].customers[0].deliveryProgress = '배송예정'
+  assert.equal(parsePartnerPublication(invalid, IWEDDING_PARTNER_ID), null)
+}

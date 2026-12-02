@@ -237,7 +237,7 @@ export function PartnerPreview({ model, presentation = 'preview' }: {
                 {customer.invitationCampaign ? <em className="invitation-campaign-badge">{NOVEMBER_INVITATION_LABEL}</em> : null}
               </td>
               <td>{dateLabel(customer.registeredAt)}</td>
-              <td><span className={"partner-preview-status" + (customer.status === '구매완료' ? ' completed' : '')}>{partnerCustomerStatus(customer)}</span>
+              <td><span className="customer-status-stack"><span className={"partner-preview-status" + (customer.status === '구매완료' ? ' completed' : '')}>{partnerCustomerStatus(customer)}</span>{customer.deliveryProgress ? <span className={'delivery-progress' + (customer.deliveryProgress === '배송완료' ? ' completed' : '')}>{customer.deliveryProgress}</span> : null}</span>
               </td>
               <td>{showSchedule ? dateLabel(customer.deliveryScheduledDate) : '—'}</td>
               <td>{settlementLabel}</td>

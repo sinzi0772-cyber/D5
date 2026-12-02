@@ -7,6 +7,7 @@ import { isSalesCommissionChannelEligible } from './salesRaw'
 import { PARTNER_ACCOUNTS, partnerIdentityFor } from './partnerIdentity'
 import { invitationCampaignFor } from './invitationCampaign'
 import type { PurchaseOrderStage } from './salesFinance'
+import type { DeliveryProgress } from './deliveryProgress'
 
 export const IWEDDING_PARTNER_ID = PARTNER_ACCOUNTS.iwedding.partnerId
 export const IWEDDING_PARTNER_NAME = PARTNER_ACCOUNTS.iwedding.partnerName
@@ -57,6 +58,7 @@ function parseCustomer(value: unknown, index: number, partnerName: string): Part
   const hasChannels = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'salesChannels')
   const hasInvitation = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'invitationCampaign')
   const hasVisitState = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'visitState')
+  const hasDeliveryProgress = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'deliveryProgress')
   const hasOrderStages = !!value && typeof value === 'object' && Object.prototype.hasOwnProperty.call(value, 'orderStages')
   const keys = [...customerKeys]
   if (enhanced) keys.push('basisRequired', 'basisReason')
@@ -64,6 +66,7 @@ function parseCustomer(value: unknown, index: number, partnerName: string): Part
   if (hasInvitation) keys.push('invitationCampaign')
   if (hasVisitState) keys.push('visitState')
   if (hasOrderStages) keys.push('orderStages')
+  if (hasDeliveryProgress) keys.push('deliveryProgress')
   if (!exactDataRecord(value, keys)) return null
   const invitationCampaign = hasInvitation ? invitationCampaignFor(value.invitationCampaign, partnerName) : undefined
   if (hasInvitation && !invitationCampaign) return null
@@ -75,6 +78,7 @@ function parseCustomer(value: unknown, index: number, partnerName: string): Part
   const completed = value.status === '구매완료'
   if (enhanced && (typeof value.basisRequired !== 'boolean' || value.basisReason !== (value.basisRequired ? '기준 고객 확인 필요' : null))) return null
   const required = enhanced && value.basisRequired === true
+  if (hasDeliveryProgress && (required || value.status === '취소' || value.status === '상담 마감' || (typeof value.deliveryProgress !== 'string' || !['배송완료', '일부 배송완료', '배송 확인 중'].includes(value.deliveryProgress)))) return null
   let orderStages: PurchaseOrderStage[] | undefined
   if (hasOrderStages) {
     const allowed: readonly PurchaseOrderStage[] = ['확정', '예약', '가예약', '출하대기', '취소']
@@ -111,6 +115,7 @@ function parseCustomer(value: unknown, index: number, partnerName: string): Part
     registeredAt: value.registeredAt as string | null,
     status: value.status as LeadStatus,
     ...(hasVisitState ? { visitState: '일정취소' as const } : {}),
+    ...(hasDeliveryProgress ? { deliveryProgress: value.deliveryProgress as DeliveryProgress } : {}),
     deliveryScheduledDate: value.deliveryScheduledDate as string | null,
     expectedCommission: value.expectedCommission as number | null,
     expectedSettlementMonth: expectedMonth,

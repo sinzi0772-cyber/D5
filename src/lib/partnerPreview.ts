@@ -9,6 +9,7 @@ import { isApprovedSubscriptionReviewPartner } from './salesChannelReview'
 import { SUBSCRIPTION_REVIEW_PARTNERS } from './subscriptionPartners'
 import { getStoredSalesChannels } from './salesChannels'
 import { invitationCampaignFor } from './invitationCampaign'
+import { deliveryProgressForCase, type DeliveryProgress } from './deliveryProgress'
 
 /** Only actual route labels are exposed; order identities and amounts stay private. */
 export interface PartnerSalesChannel {
@@ -28,6 +29,8 @@ export interface PartnerPreviewCustomer {
   registeredAt: string | null
   status: LeadStatus
   visitState?: '일정취소'
+  /** Verified source delivery evidence only; absent for unknown legacy records. */
+  deliveryProgress?: DeliveryProgress
   deliveryScheduledDate: string | null
   expectedCommission: number | null
   expectedSettlementMonth: string | null
@@ -151,10 +154,11 @@ export function buildPartnerPreview(leads: readonly Lead[], partnerName: string,
     const required = group.selection.status === 'unresolved' || !ownBasis
     const identity = ownBasis || [...own].sort((a, b) => a.registeredAt.localeCompare(b.registeredAt) || a.id.localeCompare(b.id))[0]
     const salesChannels = !required && ownBasis ? ownSalesChannels(ownBasis, group.members, group.selection.mergeMemberIds, partner) : undefined
-    return [{ identity, financial, required, salesChannels, status: ownBasis?.status || ownStatusFor(own), ownDate: ownDates[0] }]
+    const deliveryProgress = !required ? deliveryProgressForCase(group.selection, group.members) : undefined
+    return [{ identity, financial, required, salesChannels, deliveryProgress, status: ownBasis?.status || ownStatusFor(own), ownDate: ownDates[0] }]
   }).sort((a, b) => b.ownDate.localeCompare(a.ownDate) || a.identity.id.localeCompare(b.identity.id))
   for (const [index, item] of selected.entries()) {
-    const { identity, financial, required, salesChannels, status, ownDate } = item
+    const { identity, financial, required, salesChannels, deliveryProgress, status, ownDate } = item
     const completed = status === '구매완료'
     const fee = !required && financial && financial.status === '구매완료' ? expectedRebateFor(financial) : null
     const date = required ? null : deliveryScheduleFor(identity)
@@ -163,6 +167,7 @@ export function buildPartnerPreview(leads: readonly Lead[], partnerName: string,
     const orderStages = !required && financial ? purchaseOrderStagesFor(financial) : []
     result.customers.push({ key: `customer-${index + 1}`, label: customerDisplayLabel(identity), registeredAt: ownDate, status,
       ...(status === '취소' && identity.visitState === '일정취소' ? { visitState: '일정취소' as const } : {}),
+      ...(deliveryProgress ? { deliveryProgress } : {}),
       deliveryScheduledDate: date, expectedCommission: fee, expectedSettlementMonth: expectedMonth,
       basisRequired: required, basisReason: required ? '기준 고객 확인 필요' : null,
       ...(salesChannels?.length ? { salesChannels } : {}),

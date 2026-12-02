@@ -292,3 +292,7 @@
 .drawer .delivery-request-details>summary{cursor:pointer;width:fit-content}
 .drawer .delivery-request-details[open]>summary{margin-bottom:5px}
 .drawer .delivery-request-details>summary:focus-visible{outline:2px solid #32866a;outline-offset:3px}
+
+.customer-status-stack{display:inline-flex;flex-direction:column;align-items:flex-start;gap:5px;vertical-align:middle}.delivery-progress{display:inline-block;border-radius:6px;padding:3px 6px;background:#fff4df;color:#986621;font-size:11px;font-weight:600;line-height:1.4;white-space:nowrap}.delivery-progress.completed{background:#e9f4ee;color:#247653}
+
+.customer-status-stack{max-width:100%}.delivery-progress{max-width:100%;box-sizing:border-box;white-space:normal;word-break:keep-all;text-align:center}

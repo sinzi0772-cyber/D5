@@ -26,6 +26,8 @@ export interface SalesRawOrder {
   orderStatusLabel: string
   /** Original 상세현황 주문상태, before confirmation-state normalization. */
   sourceOrderStatus?: string
+  /** Explicit original 배송상태/물류상태, independent of requested delivery date. */
+  sourceDeliveryStatus?: string
   orderCategory: string
   orderType: string
   saleAmount: number
@@ -244,6 +246,7 @@ export function parseSalesRaw(text: string): SalesRawResult {
     const beforeIssueCount = issues.length
     const statusLabel = field('주문확정여부')
     const sourceOrderStatus = field('원본주문상태')
+    const sourceDeliveryStatus = field('원본배송상태') || field('배송상태') || field('물류상태') || field('LGE주문상태') || field('물류주문상태')
     const orderStatus = orderState(statusLabel)
     const orderCategory = field('주문구분')
     const orderType = field('주문유형')
@@ -270,6 +273,7 @@ export function parseSalesRaw(text: string): SalesRawResult {
       customerName: maskCustomerName(field('고객명')), phoneLast4: field('핸드폰번호').replace(/\D/g, '').slice(-4),
       seller: field('판매사원'), orderDate, confirmedDate, ...(saleDate ? { saleDate } : {}), orderStatus, orderStatusLabel: statusLabel,
       ...(sourceOrderStatus ? { sourceOrderStatus } : {}),
+      ...(sourceDeliveryStatus ? { sourceDeliveryStatus } : {}),
       ...(lgeDeliveryRequestedDate ? { lgeDeliveryRequestedDate } : {}),
       orderCategory, orderType, saleAmount, paymentAmount, balanceAmount,
       channel1: field('판매경로1'), channel2: field('판매경로2'),

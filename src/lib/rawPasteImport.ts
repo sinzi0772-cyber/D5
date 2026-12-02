@@ -77,7 +77,7 @@ function parseSource(input: RawPasteInput): ParsedSource {
     const sum = rows.reduce((total, row) => total + (integer(row.fields[header.indexOf(input.kind === 'subscription' ? '멤버십혜택기준금액' : '판매금액')] ?? '') ?? 0), 0)
     if (sum !== footerTotal) issues.push({ severity: 'error', code: 'total-mismatch', message: '복사한 금액의 합계가 엑셀 합계와 다릅니다. 월 전체 자료를 다시 복사해주세요.' })
   }
-  const detailRows: unknown[][] = [['주문번호', '고객명', '핸드폰번호', '판매금액', '판매경로1', '판매경로2', '주문확정여부', '판매사원', '주문일자', '판매확정일', '주문구분', '원주문번호', '판매일', '원본주문상태', 'LGE배송요청일']]
+  const detailRows: unknown[][] = [['주문번호', '고객명', '핸드폰번호', '판매금액', '판매경로1', '판매경로2', '주문확정여부', '판매사원', '주문일자', '판매확정일', '주문구분', '원주문번호', '판매일', '원본주문상태', 'LGE배송요청일', '원본배송상태']]
   const seen = new Map<string, { signature: string; identity: string }>()
   const conflicts = new Set<string>()
   const acceptedRows: string[][] = []
@@ -116,7 +116,7 @@ function parseSource(input: RawPasteInput): ParsedSource {
     if (!excluded && (field('주문취소일') || (integer(field('취소수량')) ?? 0) !== 0)) { empty.blocked.add(identity); issues.push({ severity: 'warning', code: 'cancellation-signal', rowNumber: record.line, message: '취소 기록과 주문상태가 달라 고객 반영을 보류합니다.' }); continue }
     if (excluded) continue
     const original = field('원주문번호'), originalLine = field('원주문라인')
-    detailRows.push([reference, field('구매고객명'), field('구매고객휴대폰번호'), field('판매금액'), field('판매경로1'), field('판매경로2'), ['매출', '주문확정', '확정'].includes(status) ? '주문확정' : status, field('판매사원'), orderDate, field('판매확정일'), field('주문구분'), original && originalLine ? JSON.stringify([original, originalLine]) : '', field('판매일') || field('판매일자'), status, normalizePurchaseDate(field('LGE배송요청일')) || ''])
+    detailRows.push([reference, field('구매고객명'), field('구매고객휴대폰번호'), field('판매금액'), field('판매경로1'), field('판매경로2'), ['매출', '주문확정', '확정'].includes(status) ? '주문확정' : status, field('판매사원'), orderDate, field('판매확정일'), field('주문구분'), original && originalLine ? JSON.stringify([original, originalLine]) : '', field('판매일') || field('판매일자'), status, normalizePurchaseDate(field('LGE배송요청일')) || '', field('배송상태') || field('물류상태') || field('LGE주문상태') || field('물류주문상태')])
   }
   if (input.kind === 'lumpSum') {
     empty.cash = parseSalesRaw(tsv(detail ? detailRows : [header, ...acceptedRows]))
@@ -140,7 +140,10 @@ function cashPeriod(orders: SalesRawOrder[], lines: CashLine[], input: RawPasteI
   const sum = (rows: SalesRawOrder[], eligible = false) => rows.reduce((total, order) => total + (!eligible || order.commissionEligible ? order.saleAmount : 0), 0)
   const canceled = lines.filter(line => line.excluded && line.amount !== 1)
   const dates = cashLgeDeliveryRequestedDatesFor(orders), saleDates = saleDatesFromRows(orders), evidence = cashPurchaseDateEvidenceFor(orders)
+  const deliveryItems = orders.filter(order => ['확정', '예약', '가예약'].includes(order.orderStatus) && order.saleAmount > 1 && !order.isReturnOrRefund)
+  const deliveredItems = deliveryItems.filter(order => order.sourceOrderStatus === '매출' || order.sourceOrderStatus === '배송완료' || order.sourceDeliveryStatus === '배송완료')
   return { period: input.period, sourceHash: options.sourceHash, importedAt: options.now, sourceRowCount,
+    deliveryItemCount: deliveryItems.length, deliveryCompletedItemCount: deliveredItems.length,
     orderCount: confirmed.length + reserved.length + tentative.length, confirmedOrderCount: confirmed.length, reservedOrderCount: reserved.length, tentativeOrderCount: tentative.length,
     confirmedAmount: sum(confirmed), reservedAmount: sum(reserved), tentativeAmount: sum(tentative),
     eligibleConfirmedAmount: sum(confirmed, true), eligibleReservedAmount: sum(reserved, true), eligibleTentativeAmount: sum(tentative, true),
@@ -155,7 +158,10 @@ function subscriptionPeriod(items: SubscriptionRawItem[], input: RawPasteInput, 
   const canceled = items.filter(item => item.statusDisposition === 'excluded' && !['가예약', '출고됨'].includes(item.orderStatusLabel) && item.membershipBenefitBasisAmount !== 1)
   const dates = [...new Set(admitted.filter(item => !item.hasBlockingIssue && !item.hasReviewRequired && (item.membershipBenefitBasisAmount ?? 0) > 1).map(item => item.deliveryRequestedDate).filter((date): date is string => !!date && date !== '9999-12-31'))].sort()
   const saleDates = saleDatesFromRows(admitted), evidence = subscriptionPurchaseDateEvidenceFor(admitted)
+  const deliveryItems = admitted.filter(item => !item.hasBlockingIssue && !item.hasReviewRequired && (item.membershipBenefitBasisAmount ?? 0) > 1)
+  const deliveredItems = deliveryItems.filter(item => item.logisticsStatusLabel === '배송완료')
   return { period: input.period, sourceHash: options.sourceHash, importedAt: options.now, sourceRowCount,
+    deliveryItemCount: deliveryItems.length, deliveryCompletedItemCount: deliveredItems.length,
     itemCount: admitted.length, confirmedItemCount: confirmed.length, pendingItemCount: pending.length,
     confirmedBasisAmount: sum(confirmed), pendingBasisAmount: sum(pending), eligibleConfirmedBasisAmount: sum(confirmed, true), eligiblePendingBasisAmount: sum(pending, true),
     settlementBasisAmount: subscriptionSettlementBasisFor(admitted), includedStatuses: ['주문확정', '마감됨', '출하대기', ...(items.some(item => item.orderStatusLabel === '예약') ? ['예약'] : [])],

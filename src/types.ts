@@ -72,6 +72,10 @@ export interface SalesRawPeriod {
   purchaseDateEvidence?: readonly PurchaseDateEvidence[]
   /** Valid LGE배송요청일 values from admitted cash detail lines. */
   lgeDeliveryRequestedDates?: readonly string[]
+  /** Active positive source product lines, excluding cancelled/returned/1원 rows. */
+  deliveryItemCount?: number
+  /** Lines whose original 매출 or explicit 배송완료 state proves delivery. */
+  deliveryCompletedItemCount?: number
   orderCount: number
   confirmedOrderCount: number
   reservedOrderCount: number
@@ -103,6 +107,10 @@ export interface SubscriptionRawPeriod {
   purchaseDateEvidence?: readonly PurchaseDateEvidence[]
   /** Valid 배송요청일 values from admitted subscription product lines. */
   deliveryRequestedDates?: readonly string[]
+  /** Active positive source product lines; missing fields mean legacy evidence unknown. */
+  deliveryItemCount?: number
+  /** Only explicit source 물류상태=배송완료; 마감됨 alone is not delivery evidence. */
+  deliveryCompletedItemCount?: number
   itemCount: number
   confirmedItemCount: number
   pendingItemCount: number

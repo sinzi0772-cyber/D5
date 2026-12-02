@@ -158,3 +158,5 @@
   .partner-preview-stats { break-inside: avoid; }
   .partner-preview-portal > .partner-preview-heading { display: flex; }
 }
+
+.partner-preview .customer-status-stack{align-items:center}.partner-preview .delivery-progress{font-size:11px;padding:3px 6px}

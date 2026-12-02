@@ -6,7 +6,7 @@ import { expectedLumpSumRebateFor, hasOnlyCancelledOrdersFor } from '../src/lib/
 const now = '2026-12-01T10:00:00.000Z'
 const options = { now, sourceHash: 'a'.repeat(64), canManageAll: true }
 const lead: Lead = { id: 'customer', customerName: '김**', phoneLast4: '1111', registeredAt: '2026-11-01', updatedAt: '2026-11-04', gender: '미입력', partnerName: '(주)아이니웨딩네트웍스', appointmentType: '이업종제휴', status: '구매완료', visitState: '방문', managerEmployeeNo: '12345', purchaseType: '일시불+구독', lumpSumAmount: 1500000, subscriptionAmount: 900000, deliveryScheduledDate: '2027-02', memoHistory: [{ id: 'memo', date: '2026-11-02', manager: '담당', content: '기존 수기 메모' }] }
-const headers = ['주문번호','라인','주문일자','구매고객명','구매고객휴대폰번호','판매금액','판매경로1','판매경로2','주문상태','LGE배송요청일','판매수량','주문취소일','취소수량','판매사원']
+const headers = ['주문번호','라인','주문일자','구매고객명','구매고객휴대폰번호','판매금액','판매경로1','판매경로2','주문상태','LGE배송요청일','판매수량','주문취소일','취소수량','판매사원','배송상태','주문구분']
 const row = (values: Record<string,string> = {}) => headers.map(header => ({ 주문번호: 'S1', 라인: '1', 주문일자: '2026-11-07', 구매고객명: '김**', 구매고객휴대폰번호: '010-1234-1111', 판매금액: '1,000,000', 판매경로1: '고객인증서비스(웨딩)', 판매경로2: '웨딩박람회(내부)', 주문상태: '매출', LGE배송요청일: '2026-12-04', 판매수량: '5', 판매사원: '12345-담당', ...values } as Record<string,string>)[header] ?? '')
 const input = (...rows: string[][]): RawPasteInput => ({kind:'lumpSum',period:'2026-11',completeMonth:true,text:[headers,...rows].map(cells=>cells.join('\t')).join('\r\n')})
 const original = structuredClone(lead)
@@ -57,7 +57,7 @@ const otherMonth: SalesRawPeriod={...month,period:'2026-10',sourceHash:'c'.repea
 const retained=buildRawPastePlan(input(row()),[{...lead,salesRawPeriods:{'2026-10':otherMonth}},{...lead,id:'unrepresented',customerName:'박**',phoneLast4:'2222'}],options)
 assert.deepEqual(retained.patches[0].fields.salesRawPeriods!['2026-10'],otherMonth)
 assert.equal(retained.patches.length,1,'Absent customers are never cleared')
-const subHeaders=['구매고객명','전화번호','주문일자','멤버십혜택기준금액','주문상태','BEST주문번호','BEST주문라인번호','판매경로1','판매경로2','배송요청일','계약상태','취소일자']
+const subHeaders=['구매고객명','전화번호','주문일자','멤버십혜택기준금액','주문상태','BEST주문번호','BEST주문라인번호','판매경로1','판매경로2','배송요청일','계약상태','취소일자','물류상태']
 const subRow=(values:Record<string,string>={})=>subHeaders.map(header=>({구매고객명:'김**',전화번호:'01012341111',주문일자:'2026-11-07',멤버십혜택기준금액:'900000',주문상태:'주문확정',BEST주문번호:'SUB1',BEST주문라인번호:'1',판매경로1:'고객인증서비스(웨딩)',판매경로2:'웨딩박람회(내부)',배송요청일:'2027-01-07',...values}as Record<string,string>)[header]??'')
 const subInput=(...rows:string[][]):RawPasteInput=>({kind:'subscription',period:'2026-11',completeMonth:true,text:[subHeaders,...rows].map(cells=>cells.join('\t')).join('\n')})
 const sub=buildRawPastePlan(subInput(subRow(),subRow({BEST주문라인번호:'2',주문상태:'취소',멤버십혜택기준금액:''})),[lead],options)
@@ -134,3 +134,32 @@ assert.equal(omissionReview.rows.some(row => row.leadId === 'other-month'), fals
 assert(omissionReview.issues.some(issue => issue.code === 'missing-existing-customers'))
 const foreignOmission = buildRawPastePlan(autoInput, [{ ...omittedCustomer, managerEmployeeNo: 'other' }, lead], { ...autoOptions, canManageAll: false, actorEmployeeNo: '12345' })
 assert.equal(foreignOmission.rows.some(row => row.leadId === 'omitted'), false, 'Foreign manager omissions are not exposed')
+
+// Delivery evidence is a source-line fact, independent of expected fees and requested dates.
+assert.equal(month.deliveryItemCount, 2)
+assert.equal(month.deliveryCompletedItemCount, 1, '매출 proves its own delivered line; the reserved second line remains incomplete')
+const sourceDelivery = buildRawPastePlan(input(
+  row({ 라인: '1', 주문상태: '주문확정', 배송상태: '배송완료' }),
+  row({ 라인: '2', 주문상태: '주문확정', 배송상태: '배송 예정' }),
+  row({ 라인: '3', 주문상태: '취소됨', 배송상태: '배송완료' }),
+  row({ 라인: '4', 판매금액: '1', 배송상태: '배송완료' }),
+), [lead], options).patches[0].fields.salesRawPeriods!['2026-11']
+assert.equal(sourceDelivery.deliveryItemCount, 2, 'Cancellation and one-won rows cannot become active delivery items')
+assert.equal(sourceDelivery.deliveryCompletedItemCount, 1, 'Explicit 배송완료 is retained independently of original order confirmation')
+assert.equal(cancel.patches[0].fields.salesRawPeriods!['2026-11'].deliveryItemCount, 0)
+assert.equal(cancel.patches[0].fields.salesRawPeriods!['2026-11'].deliveryCompletedItemCount, 0)
+const requestedOnly = buildRawPastePlan(input(row({ 주문상태: '주문확정', LGE배송요청일: '2020-01-01' })), [lead], options).patches[0].fields.salesRawPeriods!['2026-11']
+assert.equal(requestedOnly.deliveryCompletedItemCount, 0, 'A past requested date never proves delivery')
+const subscriptionDelivery = buildRawPastePlan(subInput(
+  subRow({ BEST주문라인번호: '1', 주문상태: '마감됨', 물류상태: '' }),
+  subRow({ BEST주문라인번호: '2', 주문상태: '주문확정', 물류상태: '배송완료' }),
+  subRow({ BEST주문라인번호: '3', 주문상태: '취소됨', 물류상태: '배송완료' }),
+  subRow({ BEST주문라인번호: '4', 멤버십혜택기준금액: '1', 물류상태: '배송완료' }),
+  subRow({ BEST주문라인번호: '5', 주문상태: '출하대기', 물류상태: '인수' }),
+), [lead], options).patches[0].fields.subscriptionRawPeriods!['2026-11']
+assert.equal(subscriptionDelivery.deliveryItemCount, 3)
+assert.equal(subscriptionDelivery.deliveryCompletedItemCount, 1, 'Only explicit 배송완료 qualifies; 마감됨 and 인수 are not inferred as delivery')
+console.log('Source delivery evidence: active product rows, exact statuses, cancellations, returns, one-won and dates passed')
+
+const returnedDelivery = buildRawPastePlan(input(row({ 판매금액: '-100000', 주문구분: '반품', 배송상태: '배송완료' })), [lead], options)
+assert.equal(returnedDelivery.patches.length, 0, 'A refund requiring review never writes delivery-complete evidence')

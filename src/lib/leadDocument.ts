@@ -9,6 +9,17 @@ const text = (value: unknown): string => typeof value === 'string' ? value : ''
 const optionalText = (value: unknown): string | undefined => text(value) || undefined
 const amount = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Invalid optional delivery counters cannot promote a customer to 배송완료. */
+function rawPeriods<T>(value: unknown): Record<string, T> | undefined {
+  if (!record(value)) return undefined
+  return Object.fromEntries(Object.entries(value).map(([key, period]) => {
+    if (!record(period) || period.deliveryItemCount === undefined && period.deliveryCompletedItemCount === undefined) return [key, period]
+    const active = period.deliveryItemCount, completed = period.deliveryCompletedItemCount
+    if (typeof active === 'number' && Number.isSafeInteger(active) && active >= 0 && typeof completed === 'number' && Number.isSafeInteger(completed) && completed >= 0 && completed <= active) return [key, period]
+    const { deliveryItemCount: _active, deliveryCompletedItemCount: _completed, ...unchangedFacts } = period
+    return [key, unchangedFacts]
+  })) as Record<string, T>
+}
 const sourceId = (value: unknown): string | undefined => typeof value === 'string' && value.trim().length > 0 && value.length <= 200 && !value.includes('/') ? value : undefined
 // A malformed explicit current source must not be reclassified as an
 // independent purchase. Historical allowlist parsing above remains unchanged.
@@ -77,8 +88,8 @@ export function leadFromDocument(id: string, row: Record<string, unknown>): Lead
     subscriptionAmount: amount(row.subscriptionAmount) ?? (purchaseType === '구독' ? legacyAmount : undefined),
     lumpSumSourceId: leadSourceId(row.lumpSumSourceId), subscriptionSourceId: leadSourceId(row.subscriptionSourceId),
     caseSharingHistory: sharingHistory(row.caseSharingHistory),
-    salesRawPeriods: record(row.salesRawPeriods) ? row.salesRawPeriods as Record<string, SalesRawPeriod> : undefined,
-    subscriptionRawPeriods: record(row.subscriptionRawPeriods) ? row.subscriptionRawPeriods as Record<string, SubscriptionRawPeriod> : undefined,
+    salesRawPeriods: rawPeriods<SalesRawPeriod>(row.salesRawPeriods),
+    subscriptionRawPeriods: rawPeriods<SubscriptionRawPeriod>(row.subscriptionRawPeriods),
     subscriptionSettlementReview: record(row.subscriptionSettlementReview) ? row.subscriptionSettlementReview as unknown as SubscriptionSettlementReview : undefined,
     ...(row.salesRouteCorrections === undefined ? {} : { salesRouteCorrections: readSalesRouteCorrectionLedger(row.salesRouteCorrections)?.corrections }),
     note: optionalText(row.note), memoHistory: Array.isArray(row.memoHistory) ? row.memoHistory as MemoEntry[] : [],

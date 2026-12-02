@@ -65,3 +65,16 @@ assert.equal(parseSeptemberSource({ schemaVersion: 1, sources: [{ ...source, pho
 assert.equal(parseSeptemberSource({ schemaVersion: 1, sources: [{ ...source, visitScheduledDate: '2026-02-30' }] }), null)
 assert.deepEqual(parseSeptemberSource({ schemaVersion: 1, sources: [] }), [])
 console.log('leadDocument and protected source tests passed')
+
+const deliveryFacts = { period: '2026-11', sourceHash: 'verified-source', deliveryItemCount: 3, deliveryCompletedItemCount: 2, confirmedAmount: 123, privateOriginalField: 'retained' }
+const deliveryDocument = Object.freeze({ salesRawPeriods: Object.freeze({ '2026-11': Object.freeze(deliveryFacts) }), subscriptionRawPeriods: { '2026-11': { ...deliveryFacts } } })
+const beforeDeliveryDocument = JSON.stringify(deliveryDocument)
+assert.deepEqual(leadFromDocument('delivery', deliveryDocument).salesRawPeriods!['2026-11'], deliveryFacts)
+assert.equal(leadFromDocument('delivery', deliveryDocument).subscriptionRawPeriods!['2026-11'].deliveryCompletedItemCount, 2)
+for (const malformed of [{ deliveryItemCount: 1, deliveryCompletedItemCount: 2 }, { deliveryItemCount: -1, deliveryCompletedItemCount: 0 }, { deliveryItemCount: 1.5, deliveryCompletedItemCount: 1 }, { deliveryItemCount: 3 }, { deliveryCompletedItemCount: 1 }, { deliveryItemCount: '3', deliveryCompletedItemCount: 1 }]) {
+  const { deliveryItemCount: _count, deliveryCompletedItemCount: _completed, ...legacyFacts } = deliveryFacts
+  const mapped = leadFromDocument('invalid-delivery', { salesRawPeriods: { '2026-11': { ...legacyFacts, ...malformed } } }).salesRawPeriods!['2026-11']
+  assert.deepEqual(mapped, legacyFacts, 'Malformed optional delivery evidence is discarded without altering existing monetary/source facts')
+}
+assert.equal(JSON.stringify(deliveryDocument), beforeDeliveryDocument, 'Frozen input metadata is never mutated')
+console.log('Optional delivery counter decoding and legacy preservation passed')
