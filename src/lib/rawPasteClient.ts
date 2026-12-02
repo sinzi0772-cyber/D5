@@ -10,6 +10,25 @@ export interface RawPasteApplied {
   changedCount: number
   publicationCount: number
   alreadyApplied?: boolean
+  alreadyUndone?: boolean
+  importId?: string
+  canUndo?: boolean
+}
+
+export interface RawPasteLastImport {
+  importId: string
+  kind: DataPasteInput['kind']
+  period: string
+  changedCount: number
+  appliedAt: string
+  canUndo: boolean
+}
+export interface RawPasteUndone {
+  importId: string
+  restoredCount: number
+  changedDocumentCount: number
+  publicationCount: number
+  alreadyUndone: boolean
 }
 export class RawPasteRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
@@ -47,4 +66,27 @@ export async function applyRawPaste(user: User, input: DataPasteInput, preview: 
     throw new RawPasteRequestError('반영 결과를 확인하지 못했습니다. 다시 내용을 확인해주세요.', 502)
   }
   return data as RawPasteApplied
+}
+
+export async function checkRawPaste(user: User, assertSession: () => void, signal?: AbortSignal): Promise<RawPasteLastImport | null> {
+  const data = await requestImport(user, { operation: 'check' }, assertSession, signal)
+  const last = data.lastImport
+  if (last === undefined || last === null) return null
+  if (typeof last.importId !== 'string' || !/^[a-f0-9]{64}$/.test(last.importId)
+    || !['lumpSum', 'subscription', 'appointments'].includes(last.kind)
+    || typeof last.period !== 'string' || !/^\d{4}-\d{2}$/.test(last.period)
+    || !Number.isSafeInteger(last.changedCount) || last.changedCount < 0
+    || typeof last.appliedAt !== 'string' || typeof last.canUndo !== 'boolean') {
+    throw new RawPasteRequestError('최근 저장 정보를 확인하지 못했습니다.', 502)
+  }
+  return last as RawPasteLastImport
+}
+
+export async function undoRawPaste(user: User, importId: string, assertSession: () => void, signal?: AbortSignal): Promise<RawPasteUndone> {
+  const data = await requestImport(user, { operation: 'undo', importId }, assertSession, signal)
+  if (data.importId !== importId || !Number.isSafeInteger(data.restoredCount) || data.restoredCount < 0
+    || !Number.isSafeInteger(data.changedDocumentCount) || data.changedDocumentCount < 0
+    || !Number.isSafeInteger(data.publicationCount) || data.publicationCount < 0
+    || typeof data.alreadyUndone !== 'boolean') throw new RawPasteRequestError('원복 결과를 확인하지 못했습니다.', 502)
+  return data as RawPasteUndone
 }

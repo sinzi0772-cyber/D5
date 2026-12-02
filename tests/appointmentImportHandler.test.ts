@@ -12,10 +12,25 @@ let documents: RawImportDocument[] = []
 let publications = new Map<string, Data>(), imports = new Map<string, Data>()
 let commits = 0, racedCreation = false
 const clone = <T,>(value: T): T => structuredClone(value)
+let heads = new Map<string, Data>(), undoChunks = new Map<string, Data>()
+let caseGroups: RawImportDocument[] = []
+const encodeWire = (data: Data): Record<string, Record<string, unknown>> => Object.fromEntries(Object.entries(data).map(([key, value]) => [key, wireValue(value)]))
+const wireValue = (value: unknown): Record<string, unknown> => value === null ? { nullValue: null } : typeof value === 'string' ? { stringValue: value } : typeof value === 'boolean' ? { booleanValue: value } : typeof value === 'number' ? { integerValue: String(value) } : Array.isArray(value) ? { arrayValue: { values: value.map(wireValue) } } : { mapValue: { fields: encodeWire(value as Data) } }
+const decodeWire = (fields: Record<string, Record<string, unknown>>): Data => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]))
+const decodeValue = (value: Record<string, unknown>): unknown => 'nullValue' in value ? null : 'stringValue' in value ? value.stringValue : 'booleanValue' in value ? value.booleanValue : 'integerValue' in value || 'doubleValue' in value ? Number(value.integerValue ?? value.doubleValue) : 'arrayValue' in value ? ((value.arrayValue as { values?: Record<string, unknown>[] }).values ?? []).map(decodeValue) : decodeWire((value.mapValue as { fields?: Record<string, Record<string, unknown>> }).fields ?? {})
+
 const store: RawImportStore = { async transaction(work) {
   const next = clone(documents), nextPublications = new Map(publications), nextImports = new Map(imports)
+  const nextHeads = new Map(heads), nextChunks = new Map(undoChunks)
   let changed = false
   const outcome = await work({
+    encodeFields: encodeWire, decodeFields: decodeWire, listCaseGroups: async () => clone(caseGroups),
+    getHead: async id => clone(heads.get(id) ?? null), getUndoChunk: async id => clone(undoChunks.get(id) ?? null),
+    setHead: (id, fields) => { nextHeads.set(id, clone(fields)); changed = true },
+    createUndoChunk: (id, fields) => { assert(!nextChunks.has(id)); nextChunks.set(id, clone(fields)); changed = true },
+    updateImport: (id, fields) => { assert(nextImports.has(id)); nextImports.set(id, { ...clone(nextImports.get(id)!), ...clone(fields) }); changed = true },
+    restoreLeadFields: (id, fields, keys) => { const row = next.find(item => item.id === id)!; for (const key of keys) delete row.data[key]; Object.assign(row.data, decodeWire(fields)); row.updateTime = now + ':' + (commits + 1); changed = true },
+    deleteLead: id => { const index = next.findIndex(item => item.id === id); assert(index >= 0); next.splice(index, 1); changed = true },
     getProfile: async () => clone(profile), listLeads: async () => clone(documents),
     getLead: async id => clone(documents.find(row => row.id === id)?.data ?? (racedCreation ? { registeredAt: '2026-11-03' } : null)),
     getImport: async id => clone(imports.get(id) ?? null), getPublication: async id => clone(publications.get(id) ?? null),
@@ -27,7 +42,7 @@ const store: RawImportStore = { async transaction(work) {
     setPublication: (id, data) => { nextPublications.set(id, clone(data)); changed = true },
     createImport: (id, data) => { assert(!nextImports.has(id)); nextImports.set(id, clone(data)); changed = true },
   })
-  if (changed) { documents = next; publications = nextPublications; imports = nextImports; commits++ }
+  if (changed) { documents = next; publications = nextPublications; imports = nextImports; heads = nextHeads; undoChunks = nextChunks; commits++ }
   return outcome
 } }
 const deps: RawImportDependencies = { verifyToken: async () => ({ uid, email: employeeNo + '@d5.local' }), accessToken: async () => 'in-memory-token', store: () => store, now: () => now }
@@ -70,7 +85,9 @@ assert.equal((await request(apply)).status, 409, 'Role changes invalidate the pr
 profile.role = 'admin'
 const saved = await request(apply)
 assert.equal(saved.status, 200, await saved.clone().text())
-assert.deepEqual(await saved.json(), { changedCount: 2, changedDocumentCount: 2, publicationCount: 1, alreadyApplied: false })
+const savedBody = await saved.json()
+assert.deepEqual({ ...savedBody, importId: undefined, canUndo: undefined }, { changedCount: 2, changedDocumentCount: 2, publicationCount: 1, alreadyApplied: false, importId: undefined, canUndo: undefined })
+assert.equal(savedBody.canUndo, true); assert.match(savedBody.importId, /^[a-f0-9]{64}$/)
 assert.equal(documents.length, 2)
 const completedAppointment = documents.find(document => document.data.customerName === '가*다')!
 const canceledAppointment = documents.find(document => document.data.customerName === '라*바')!
@@ -102,7 +119,7 @@ const missing: RawImportDocument = { ...clone(completedAppointment), id: 'existi
   caseGroupId: 'saved-group', caseBasisLeadId: 'existing-reception', lumpSumSourceId: 'existing-reception', subscriptionSourceId: 'existing-reception',
 } }
 const alias = { ...clone(missing), id: 'group-alias', data: { ...clone(missing.data), customerName: '다*라', phoneLast4: '9999', appointmentType: '이업종제휴', appointmentSourceId: null, visitScheduledDate: '2026-11-05' } }
-documents = [missing, alias]; publications = new Map(); imports = new Map(); profile.role = 'manager'
+documents = [missing, alias]; publications = new Map(); imports = new Map(); heads = new Map(); undoChunks = new Map(); profile.role = 'manager'
 const original = clone(missing.data), aliasOriginal = clone(alias.data)
 const fillPreview = await (await request({ operation: 'preview', input: input(row()) })).json()
 assert.equal(fillPreview.plan.summary.updated, 1)

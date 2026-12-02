@@ -6,26 +6,38 @@ const maxLeads = 3000
 
 type Data = Record<string, unknown>
 type Value = Record<string, unknown>
-type Fields = Record<string, Value>
-export type RawImportDocument = { id: string; data: Data; updateTime: string }
+export type RawImportFields = Record<string, Value>
+type Fields = RawImportFields
+export type RawImportDocument = { id: string; data: Data; updateTime: string; fields?: Fields }
 export type RawImportActor = { uid: string; employeeNo: string; role: string }
 export const APPOINTMENT_CREATE_FIELDS = ['registeredAt', 'customerName', 'phoneLast4', 'gender', 'visitScheduledDate', 'deliveryScheduledDate', 'appointmentType', 'appointmentSourceId', 'partnerName', 'billToCode', 'lgeSubchannel', 'manager', 'managerEmployeeNo', 'plannerName', 'status', 'visitState', 'purchaseType', 'purchaseAmount', 'lumpSumAmount', 'subscriptionAmount', 'note', 'memoHistory', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'] as const
 export interface RawImportTransaction {
   getProfile(uid: string): Promise<Data | null>
   listLeads(): Promise<RawImportDocument[]>
+  listCaseGroups(): Promise<RawImportDocument[]>
+  encodeFields(data: Data): Fields
+  decodeFields(fields: Fields): Data
   getLead(id: string): Promise<Data | null>
   getImport(id: string): Promise<Data | null>
   getPublication(id: string): Promise<Data | null>
+  getHead(uid: string): Promise<Data | null>
+  getUndoChunk(id: string): Promise<Data | null>
   updateLead(id: string, fields: Data): void
   createLead(id: string, fields: Data): void
   setPublication(id: string, data: Data): void
   createImport(id: string, data: Data): void
+  updateImport(id: string, data: Data): void
+  setHead(uid: string, data: Data): void
+  createUndoChunk(id: string, data: Data): void
+  restoreLeadFields(id: string, fields: Fields, fieldNames: string[]): void
+  deleteLead(id: string): void
 }
 export interface RawImportStore { transaction<T>(work: (tx: RawImportTransaction) => Promise<T>): Promise<T> }
 export class RawImportStoreError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); this.name = 'RawImportStoreError' }
 }
 const isRecord = (value: unknown): value is Data => value !== null && typeof value === 'object' && !Array.isArray(value)
+const mutableLeadFields: readonly string[] = ['salesRawPeriods', 'subscriptionRawPeriods', 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType', 'appointmentSourceId', 'appointmentType', 'visitScheduledDate']
 const malformed = (): never => { throw new RawImportStoreError(502, 'INVALID_FIRESTORE_RESPONSE') }
 function nameFor(collection: string, id: string) {
   if (!/^[A-Za-z0-9_-]{1,200}$/.test(id)) throw new RawImportStoreError(400, 'INVALID_DOCUMENT_ID')
@@ -88,7 +100,8 @@ export function createRawImportStore(token: string, fetchImpl: typeof fetch = fe
   function parseDocument(value: unknown, expectedName: string): RawImportDocument {
     if (!isRecord(value) || value.name !== expectedName || typeof value.updateTime !== 'string'
       || value.fields !== undefined && !isRecord(value.fields)) return malformed()
-    return { id: expectedName.split('/').at(-1)!, updateTime: value.updateTime, data: codec.decodeFields(value.fields as Fields | undefined) }
+    const fields = (value.fields ?? {}) as Fields
+    return { id: expectedName.split('/').at(-1)!, updateTime: value.updateTime, data: codec.decodeFields(fields), fields }
   }
   async function transaction<T>(work: (tx: RawImportTransaction) => Promise<T>): Promise<T> {
     let previous: string | undefined
@@ -111,9 +124,9 @@ export function createRawImportStore(token: string, fetchImpl: typeof fetch = fe
           }
           return reads.get(name)?.data ?? null
         }
-        async function listLeads() {
+        async function list(collection: 'referrals' | 'caseGroups') {
           assertReading()
-          const result = await request(':runQuery', { structuredQuery: { from: [{ collectionId: 'referrals' }], limit: maxLeads + 1 }, transaction: transactionId })
+          const result = await request(':runQuery', { structuredQuery: { from: [{ collectionId: collection }], limit: maxLeads + 1 }, transaction: transactionId })
           if (!Array.isArray(result)) return malformed()
           const found: RawImportDocument[] = []
           const seen = new Set<string>()
@@ -121,14 +134,14 @@ export function createRawImportStore(token: string, fetchImpl: typeof fetch = fe
             if (!isRecord(row) || row.skippedResults) return malformed()
             if (row.document === undefined) continue
             const document = row.document as Data
-            if (typeof document.name !== 'string' || !document.name.startsWith(root + '/referrals/')) return malformed()
-            const id = document.name.slice((root + '/referrals/').length)
-            if (nameFor('referrals', id) !== document.name || seen.has(id)) return malformed()
+            if (typeof document.name !== 'string' || !document.name.startsWith(root + '/' + collection + '/')) return malformed()
+            const id = document.name.slice((root + '/' + collection + '/').length)
+            if (nameFor(collection, id) !== document.name || seen.has(id)) return malformed()
             seen.add(id)
             const parsed = parseDocument(document, document.name)
             reads.set(document.name, parsed); found.push(parsed)
           }
-          if (found.length > maxLeads) throw new RawImportStoreError(413, 'IMPORT_TOO_MANY_CUSTOMERS')
+          if (found.length > maxLeads) throw new RawImportStoreError(413, collection === 'referrals' ? 'IMPORT_TOO_MANY_CUSTOMERS' : 'IMPORT_TOO_MANY_CASE_GROUPS')
           return found
         }
         function stage(collection: string, id: string, data: Data, createOnly = false) {
@@ -138,19 +151,46 @@ export function createRawImportStore(token: string, fetchImpl: typeof fetch = fe
           const fieldPaths = Object.keys(data)
           if (!fieldPaths.length || fieldPaths.some(key => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))) throw new RawImportStoreError(500, 'INVALID_WRITE_MASK')
           if (collection === 'referrals') {
-            const allowed = createOnly ? APPOINTMENT_CREATE_FIELDS : ['salesRawPeriods', 'subscriptionRawPeriods', 'updatedAt', 'lumpSumAmount', 'subscriptionAmount', 'purchaseAmount', 'purchaseType', 'appointmentSourceId', 'appointmentType', 'visitScheduledDate']
+            const allowed = createOnly ? APPOINTMENT_CREATE_FIELDS : mutableLeadFields
             if (!createOnly && !previous || fieldPaths.some(key => !(allowed as readonly string[]).includes(key))) throw new RawImportStoreError(500, 'INVALID_RAW_WRITE')
           }
-          writes.set(name, { update: { name, fields: codec.encodeFields(data) }, ...(previous ? { updateMask: { fieldPaths } } : {}),
+          const encodedFields = codec.encodeFields(data)
+          if (Buffer.byteLength(JSON.stringify(encodedFields), 'utf8') > 900_000) throw new RawImportStoreError(413, 'IMPORT_DOCUMENT_TOO_LARGE')
+          writes.set(name, { update: { name, fields: encodedFields }, ...(previous ? { updateMask: { fieldPaths } } : {}),
             currentDocument: previous ? { updateTime: previous.updateTime } : { exists: false } })
         }
-        const outcome = await work({ getProfile: uid => read('profiles', uid), listLeads, getLead: id => read('referrals', id),
-          getImport: id => read('rawImports', id), getPublication: id => read('partnerViews', id),
-          updateLead: (id, fields) => stage('referrals', id, fields), createLead: (id, fields) => stage('referrals', id, fields, true), setPublication: (id, data) => stage('partnerViews', id, data),
-          createImport: (id, data) => stage('rawImports', id, data, true) })
+        function restoreLeadFields(id: string, fields: Fields, fieldNames: string[]) {
+          const name = nameFor('referrals', id), previous = reads.get(name)
+          if (!previous || writes.has(name)) throw new RawImportStoreError(500, 'INVALID_WRITE_ORDER')
+          if (!fieldNames.length || new Set(fieldNames).size !== fieldNames.length
+            || fieldNames.some(key => !mutableLeadFields.includes(key)) || !isRecord(fields)
+            || Object.keys(fields).some(key => !fieldNames.includes(key) || !isRecord(fields[key]))) throw new RawImportStoreError(500, 'INVALID_RAW_RESTORE')
+          if (Buffer.byteLength(JSON.stringify(fields), 'utf8') > 900_000) throw new RawImportStoreError(413, 'IMPORT_DOCUMENT_TOO_LARGE')
+          // A path intentionally omitted from fields is removed by the mask.
+          // Null is a distinct historical value and must never replace absence.
+          writes.set(name, { update: { name, fields }, updateMask: { fieldPaths: [...fieldNames] }, currentDocument: { updateTime: previous.updateTime } })
+        }
+        function deleteLead(id: string) {
+          const name = nameFor('referrals', id), previous = reads.get(name)
+          if (!previous || writes.has(name)) throw new RawImportStoreError(500, 'INVALID_WRITE_ORDER')
+          writes.set(name, { delete: name, currentDocument: { updateTime: previous.updateTime } })
+        }
+        function updateImport(id: string, data: Data) {
+          if (!reads.get(nameFor('rawImports', id))) throw new RawImportStoreError(500, 'INVALID_WRITE_ORDER')
+          stage('rawImports', id, data)
+        }
+        const outcome = await work({ getProfile: uid => read('profiles', uid), listLeads: () => list('referrals'), listCaseGroups: () => list('caseGroups'),
+          encodeFields: codec.encodeFields, decodeFields: codec.decodeFields,
+          getLead: id => read('referrals', id), getImport: id => read('rawImports', id), getPublication: id => read('partnerViews', id),
+          getHead: uid => read('rawImportHeads', uid), getUndoChunk: id => read('rawImportUndo', id),
+          updateLead: (id, fields) => stage('referrals', id, fields), createLead: (id, fields) => stage('referrals', id, fields, true),
+          setPublication: (id, data) => stage('partnerViews', id, data), createImport: (id, data) => stage('rawImports', id, data, true), updateImport,
+          setHead: (uid, data) => stage('rawImportHeads', uid, data), createUndoChunk: (id, data) => stage('rawImportUndo', id, data, true), restoreLeadFields, deleteLead })
         if (!writes.size) { await request(':rollback', { transaction: transactionId }).catch(() => undefined); return outcome }
         if (writes.size > 480) throw new RawImportStoreError(413, 'IMPORT_TOO_MANY_CHANGES')
-        const commit = await request(':commit', { transaction: transactionId, writes: [...writes.values()] })
+        const commitBody = { transaction: transactionId, writes: [...writes.values()] }
+        if (Buffer.byteLength(JSON.stringify(commitBody), 'utf8') > 8_000_000) throw new RawImportStoreError(413, 'IMPORT_TRANSACTION_TOO_LARGE')
+        const commit = await request(':commit', commitBody)
         if (!isRecord(commit) || !Array.isArray(commit.writeResults) || commit.writeResults.length !== writes.size) return malformed()
         return outcome
       } catch (error) {

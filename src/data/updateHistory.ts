@@ -2,6 +2,7 @@ export const NOVEMBER_D5_APPOINTMENTS_THROUGH = '2026-11-30'
 
 // Dates describe recorded work in Asia/Seoul; they do not promise deployment times.
 export const UPDATE_HISTORY: readonly { date: string; summary: string }[] = [
+  { date: '2026-12-02', summary: '붙여넣은 자료를 자동 검토해 저장하고 본인 계정의 마지막 저장을 원복할 수 있도록 개선했습니다.' },
   { date: '2026-12-02', summary: '방문 여부에 구매완료를 추가하고 완료한 고객을 방문·후속 관리 확인 대상에서 제외합니다.' },
   { date: '2026-12-02', summary: '고객 목록에 판매 원본으로 확인한 배송완료·일부 배송완료 상태를 구매 상태와 함께 표시합니다.' },
   { date: '2026-12-02', summary: '자료 종류를 세 개의 탭으로 정리하고, 붙여넣은 날짜에서 대상 월을 자동으로 확인하도록 개선했습니다.' },

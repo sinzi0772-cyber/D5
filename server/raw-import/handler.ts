@@ -15,6 +15,7 @@ import { buildPartnerPublication } from '../../src/lib/partnerPublication'
 import { normalizeLoginId } from '../../src/lib/loginIdentity'
 import type { Lead } from '../../src/types'
 import { CaseSharingIdentityError, getCaseSharingAccessToken, verifyFirebaseIdToken } from '../case-sharing/identity'
+import { getRawImportUndoSummary, prepareRawImportUndo, undoRawImport, RawImportUndoError } from './undo'
 import { APPOINTMENT_CREATE_FIELDS, createRawImportStore, isRawImportProfile, RawImportStoreError, type RawImportActor, type RawImportDocument, type RawImportStore } from './firestore'
 
 const maxBytes = 4_000_000
@@ -22,7 +23,7 @@ const maxChanges = 450
 const confirmationLifetimeMs = 30 * 60 * 1000
 const globalRoles = ['admin', 'store_manager', 'assistant_manager']
 type Data = Record<string, unknown>
-type ImportRequest = { operation: 'check' } | { operation: 'preview'; input: DataPasteInput }
+type ImportRequest = { operation: 'check' } | { operation: 'undo'; importId: string } | { operation: 'preview'; input: DataPasteInput }
   | { operation: 'apply'; input: DataPasteInput; digest: string; previewAt: string }
 type AppointmentPlan = ReturnType<typeof buildAppointmentPastePlan>
 type AnyPastePlan = RawPastePlan | AppointmentPlan
@@ -50,6 +51,7 @@ export class RawImportRequestError extends Error {
 function parsedRequest(value: unknown): ImportRequest | null {
   if (!record(value)) return null
   if (value.operation === 'check') return only(value, ['operation']) ? { operation: 'check' } : null
+  if (value.operation === 'undo') return only(value, ['operation', 'importId']) && typeof value.importId === 'string' && /^[a-f0-9]{64}$/.test(value.importId) ? { operation: 'undo', importId: value.importId } : null
   if (!['preview', 'apply'].includes(String(value.operation)) || !record(value.input)
     || !only(value.input, ['kind', 'period', 'text', 'completeMonth', 'scope'])) return null
   const input = value.input
@@ -236,7 +238,11 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
       if (!isRawImportProfile(profile, employeeNo)) throw new RawImportRequestError(403, 'IMPORT_FORBIDDEN', '자료를 반영할 권한이 없습니다.')
       const actor: RawImportActor = { uid, employeeNo, role: profile.role }
       const canManageAll = globalRoles.includes(actor.role)
-      if (payload.operation === 'check') return json({ ready: true, scope: canManageAll ? 'all' : 'assigned' })
+      if (payload.operation === 'check') {
+        const lastImport = await getRawImportUndoSummary(tx, actor)
+        return json({ ready: true, scope: canManageAll ? 'all' : 'assigned', ...(lastImport ? { lastImport } : {}) })
+      }
+      if (payload.operation === 'undo') return json(await undoRawImport(tx, actor, payload.importId, now))
       const autoScope = payload.input.scope === 'detected-month'
       const detected = autoScope ? inferDataPasteScope(payload.input) : null
       const scopeError = detected?.issues.find(issue => issue.blocking)
@@ -254,7 +260,9 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
           if (previous.actorUid !== uid || previous.inputHash !== inputHash || previous.previewAt !== previewAt) {
             throw new RawImportRequestError(409, 'IMPORT_CONFIRMATION_CHANGED', '미리보기와 반영 자료가 다릅니다. 다시 확인해주세요.')
           }
-          return json({ changedCount: previous.changedCount, changedDocumentCount: previous.changedDocumentCount, publicationCount: previous.publicationCount, alreadyApplied: true })
+          const head = await tx.getHead(uid)
+          const alreadyUndone = previous.undoState === 'undone'
+          return json({ changedCount: alreadyUndone ? 0 : previous.changedCount, changedDocumentCount: alreadyUndone ? 0 : previous.changedDocumentCount, publicationCount: alreadyUndone ? 0 : previous.publicationCount, alreadyApplied: true, importId, canUndo: previous.undoVersion === 1 && previous.undoState === 'applied' && head?.importId === importId, ...(alreadyUndone ? { alreadyUndone: true } : {}) })
         }
       }
       const documents = await tx.listLeads()
@@ -291,15 +299,23 @@ export async function handleRawImport(request: Request, overrides: Partial<RawIm
         const previous = await tx.getPublication(partnerId)
         if (typeof previous?.schemaVersion === 'number' && previous.schemaVersion > 2) throw new RawImportRequestError(409, 'IMPORT_PUBLICATION_VERSION', '업체 화면 버전이 변경되었습니다. 새로고침 후 다시 확인해주세요.')
       }))
+      const groups = await tx.listCaseGroups()
+      const backup = prepareRawImportUndo(tx, importId!, documents, groups, patches, creates)
+      await tx.getHead(uid)
+      await Promise.all(backup.chunks.map(async chunk => {
+        if (await tx.getUndoChunk(chunk.id)) throw new RawImportRequestError(409, 'IMPORT_UNDO_BACKUP_CHANGED', '저장 기록이 변경되었습니다. 다시 내용을 확인해주세요.')
+      }))
       for (const patch of patches) tx.updateLead(patch.leadId, patch.fields)
       for (const creation of creates) tx.createLead(creation.leadId, creation.fields)
       for (const { partnerId, publication } of publications) tx.setPublication(partnerId, publication as unknown as Data)
       tx.createImport(importId!, { actorUid: uid, employeeNo, role: actor.role, kind: payload.input.kind, period: resolvedInput.period,
-        sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length })
-      return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length, alreadyApplied: false })
+        sourceHash: sha256(payload.input.text), inputHash, previewAt, appliedAt: now, changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length, ...backup.receipt })
+      for (const chunk of backup.chunks) tx.createUndoChunk(chunk.id, chunk.data)
+      tx.setHead(uid, { importId, actorUid: uid, appliedAt: now })
+      return json({ changedCount: plan.summary.updated, changedDocumentCount: patches.length + creates.length, publicationCount: publications.length, alreadyApplied: false, importId, canUndo: true })
     })
   } catch (error) {
-    if (error instanceof RawImportRequestError) return failure(error.status, error.code, error.message)
+    if (error instanceof RawImportRequestError || error instanceof RawImportUndoError) return failure(error.status, error.code, error.message)
     if (error instanceof CaseSharingIdentityError && error.code === 'INVALID_AUTH') return failure(401, 'INVALID_AUTH', '다시 로그인한 뒤 확인해주세요.')
     if (error instanceof RawImportStoreError && ['ABORTED', 'FAILED_PRECONDITION', 'DOCUMENT_CHANGED'].includes(error.code)) {
       return failure(409, 'IMPORT_CUSTOMERS_CHANGED', '저장 중 고객 정보가 변경되었습니다. 다시 미리보기를 확인해주세요.')
