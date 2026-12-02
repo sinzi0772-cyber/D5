@@ -216,6 +216,7 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
       result.rows.push(row)
       if (!candidates.length) { row.disposition = 'unmatched'; row.reason = '등록된 제휴 고객이 없습니다.'; continue }
       let lead = candidates[0]
+      let customerStatus = lead.status
       let targets = [lead]
       if (candidates.length > 1 || lead.caseGroupId) {
         const groupId = candidates[0].caseGroupId
@@ -233,6 +234,7 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
           row.reason = '같은 고객의 접수가 여러 건입니다. 기준 고객 연결을 먼저 확인해주세요.'; continue
         }
         lead = sourceOwner
+        customerStatus = selection.basis.status
         targets = candidates
       }
       row.partnerName = lead.partnerName; row.leadId = lead.id
@@ -261,6 +263,9 @@ export function buildRawPastePlan(input: RawPasteInput, leads: readonly Lead[], 
         if (!explainedByCancel) { row.reason = message; continue }
       }
       if (targets.every(target => { const old = (input.kind === 'lumpSum' ? target.salesRawPeriods : target.subscriptionRawPeriods)?.[input.period] as SourcePeriod | undefined; return old && same(comparable(old), comparable(next)) })) { row.disposition = 'unchanged'; row.reason = '이미 같은 자료가 반영되어 있습니다.'; continue }
+      // A new or changed active order on a canceled selected customer needs
+      // confirmation; an identical import and source-proven cancellation remain valid.
+      if (customerStatus === '취소' && (sourceAmount(next) ?? 0) > 0) { row.reason = '취소된 고객의 활성 주문 연결을 먼저 확인해주세요.'; continue }
       if (kindSourceId && kindSourceId !== lead.id) { row.reason = '묶음 고객의 기준·주문 연결을 먼저 확인해주세요.'; continue }
       if (lead.subscriptionSettlementReview || leads.some(candidate => candidate.subscriptionSettlementReview?.linkedSource?.leadId === lead.id || candidate.subscriptionSettlementReview?.cashOnly?.linkedSource?.leadId === lead.id)) { row.reason = '수기 검수된 정산 연결에 변경이 있어 확인이 필요합니다.'; continue }
       const candidatePatches: RawPastePatch[] = []

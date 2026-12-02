@@ -163,3 +163,45 @@ console.log('Source delivery evidence: active product rows, exact statuses, canc
 
 const returnedDelivery = buildRawPastePlan(input(row({ 판매금액: '-100000', 주문구분: '반품', 배송상태: '배송완료' })), [lead], options)
 assert.equal(returnedDelivery.patches.length, 0, 'A refund requiring review never writes delivery-complete evidence')
+
+// Customer cancellation does not prove source cancellation; new active order links need review.
+const canceledCustomer: Lead = { ...lead, status: '취소' }
+const canceledCustomerBefore = JSON.stringify(canceledCustomer)
+for (const source of [input(row()), subInput(subRow())]) {
+  const held = buildRawPastePlan(source, [canceledCustomer], options)
+  assert.equal(held.patches.length, 0, 'A new active order cannot silently attach to a canceled selected customer')
+  assert.equal(held.summary.held, 1)
+  assert.match(held.rows[0].reason!, /취소된 고객의 활성 주문 연결/)
+}
+assert.equal(JSON.stringify(canceledCustomer), canceledCustomerBefore, 'Review holds preserve manual amounts, memos, dates and customer status')
+const canceledSameCash: Lead = { ...lead, ...fields, status: '취소' }
+const sameCanceledCash = buildRawPastePlan(input(row(), row({ 라인: '2', 판매금액: '500000', 주문상태: '예약', LGE배송요청일: '2026-12-13' })), [canceledSameCash], options)
+assert.equal(sameCanceledCash.summary.unchanged, 1, 'Customer cancellation does not invalidate identical previously imported RAW')
+assert.equal(sameCanceledCash.summary.held, 0)
+const changedCanceledCash = buildRawPastePlan(input(row({ 판매금액: '2000000' })), [{ ...rawDerived, status: '취소' }], options)
+assert.equal(changedCanceledCash.summary.held, 1, 'Positive refresh also requires confirmation for a canceled selected customer')
+assert.equal(changedCanceledCash.patches.length, 0)
+const initialSubscription = buildRawPastePlan(subInput(subRow()), [lead], options).patches[0].fields
+const canceledSameSubscription: Lead = { ...lead, ...initialSubscription, status: '취소' }
+assert.equal(buildRawPastePlan(subInput(subRow()), [canceledSameSubscription], options).summary.unchanged, 1)
+const changedCanceledSubscription = buildRawPastePlan(subInput(subRow({ 멤버십혜택기준금액: '1000000' })), [canceledSameSubscription], options)
+assert.equal(changedCanceledSubscription.summary.held, 1)
+assert.equal(changedCanceledSubscription.patches.length, 0)
+const cancellationCorrection = buildRawPastePlan({ ...input(row({ 주문상태: '취소됨' })), completeMonth: false }, [{ ...rawDerived, status: '취소' }], autoOptions)
+assert.equal(cancellationCorrection.patches.length, 1, 'A proven cancellation with zero active cash basis is still imported')
+assert.equal(cancellationCorrection.rows[0].newAmount, 0)
+const subscriptionCancellationCorrection = buildRawPastePlan({ ...subInput(subRow({ 주문상태: '취소됨' })), completeMonth: false }, [canceledSameSubscription], autoOptions)
+assert.equal(subscriptionCancellationCorrection.patches.length, 1, 'A proven cancellation with zero active subscription basis is still imported')
+assert.equal(subscriptionCancellationCorrection.rows[0].newAmount, 0)
+const activePrimaryCanceledAlias = buildRawPastePlan(input(row()), [groupLead, { ...groupAlias, status: '취소' }], options)
+assert.equal(activePrimaryCanceledAlias.patches.length, 2, 'A canceled secondary mirror does not block the active selected case customer')
+const canceledPrimaryActiveAlias = buildRawPastePlan(input(row()), [{ ...groupLead, status: '취소' }, groupAlias], options)
+assert.equal(canceledPrimaryActiveAlias.patches.length, 0, 'The explicitly selected canceled primary controls the import review')
+assert.equal(canceledPrimaryActiveAlias.summary.held, 1)
+console.log('Canceled selected customer: new/changed active RAW held, identical RAW and source cancellations preserved, resolved primary status respected')
+const primarySourceActive = [{ ...groupLead, caseBasisLeadId: 'alias' }, { ...groupAlias, caseBasisLeadId: 'alias', status: '취소' as const }]
+const canceledSelectedAlias = buildRawPastePlan(input(row()), primarySourceActive, options)
+assert.equal(canceledSelectedAlias.patches.length, 0, 'A canceled selected alias is held even when its source owner remains active')
+const primarySourceCanceled = [{ ...groupLead, caseBasisLeadId: 'alias', status: '취소' as const }, { ...groupAlias, caseBasisLeadId: 'alias' }]
+const activeSelectedAlias = buildRawPastePlan(input(row()), primarySourceCanceled, options)
+assert.equal(activeSelectedAlias.patches.length, 2, 'An active selected alias uses its own status rather than the canceled secondary source owner status')

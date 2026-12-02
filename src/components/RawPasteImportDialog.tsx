@@ -182,7 +182,7 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
     }
   }
   const summary = preview?.plan.summary
-  const rows = (preview?.plan.rows ?? []).filter(row => row.disposition !== 'out-of-scope')
+  const rows = (preview?.plan.rows ?? []).filter(row => row.disposition !== 'out-of-scope' && row.disposition !== 'unmatched')
   const matchingCount = rows.filter(row => row.disposition === 'unchanged').length
   const differentRows = rows.filter(row => row.disposition !== 'unchanged').sort((left, right) => dispositionOrder[left.disposition] - dispositionOrder[right.disposition])
   const visibleRows = showAll ? differentRows : differentRows.slice(0, 30)
@@ -208,8 +208,9 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
             <div className="raw-paste-verdicts" role="status">
               {summary?.detectedPeriod ? <span className="raw-paste-review-period">{periodLabel(summary.detectedPeriod)}</span> : null}
               {busy === 'preview' ? <span className="raw-paste-checking">검토 중…</span> : error && errorKind === 'preview' && previewFailed ? <span className="raw-paste-checking">검토 실패</span> : <>
+                {preview && !rows.length && !hasDataError ? <span className="raw-paste-checking">대상 없음</span> : null}
                 {matchingCount > 0 ? <strong className="raw-paste-verdict match"><Check size={15} aria-hidden="true"/>맞음 {matchingCount}건</strong> : null}
-                {differentRows.length > 0 || hasDataError || preview && !rows.length ? <strong className="raw-paste-verdict different"><X size={15} aria-hidden="true"/>다름{differentRows.length > 0 ? ' ' + differentRows.length + '건' : ''}</strong> : null}
+                {differentRows.length > 0 || hasDataError ? <strong className="raw-paste-verdict different"><X size={15} aria-hidden="true"/>다름{differentRows.length > 0 ? ' ' + differentRows.length + '건' : ''}</strong> : null}
               </>}
               {error && errorKind === 'preview' && busy !== 'preview' ? <button type="button" className="raw-paste-retry" onClick={() => setReviewNonce(value => value + 1)}>다시 검토</button> : null}
             </div>
