@@ -1,4 +1,5 @@
 import type { CaseSharingHistory, Lead, LeadStatus, MemoEntry, PurchaseType, SalesRawPeriod, SubscriptionRawPeriod, SubscriptionSettlementReview, VisitState } from '../types'
+import { VISIT_STATES } from '../types'
 import { canonicalPartnerName } from './partners'
 import { isPartnerAppointmentType } from './partnerAppointments'
 import { invitationCampaignFor } from './invitationCampaign'
@@ -82,7 +83,7 @@ export function leadFromDocument(id: string, row: Record<string, unknown>): Lead
     billToCode: optionalText(row.billToCode), lgeSubchannel: optionalText(row.lgeSubchannel),
     manager: optionalText(row.manager), managerEmployeeNo: optionalText(row.managerEmployeeNo),
     plannerName: optionalText(row.plannerName), caseGroupId: optionalText(row.caseGroupId), caseBasisLeadId: caseBasisId(row.caseBasisLeadId), caseMergeMemberIds: caseMergeIds(row.caseMergeMemberIds), status: normalizedLeadStatus(row.status),
-    visitState: ['미정', '예정', '방문', '미방문', '일정취소'].includes(text(row.visitState)) ? row.visitState as VisitState : '미정',
+    visitState: VISIT_STATES.some(state => state === text(row.visitState)) ? row.visitState as VisitState : '미정',
     purchaseType, purchaseAmount: legacyAmount,
     lumpSumAmount: amount(row.lumpSumAmount) ?? (purchaseType === '일시불' ? legacyAmount : undefined),
     subscriptionAmount: amount(row.subscriptionAmount) ?? (purchaseType === '구독' ? legacyAmount : undefined),

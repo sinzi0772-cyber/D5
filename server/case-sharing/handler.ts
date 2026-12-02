@@ -9,14 +9,14 @@ import { isValidDeliveryDate } from '../../src/lib/deliverySchedule'
 import { accountAccessError } from '../../src/lib/accountAccess'
 import { isBestCancellationMemo } from '../../src/lib/memoHistory'
 import { normalizeLoginId } from '../../src/lib/loginIdentity'
-import { STATUSES, type Lead, type MemoEntry } from '../../src/types'
+import { STATUSES, VISIT_STATES, type Lead, type MemoEntry } from '../../src/types'
 import { CaseSharingFirestoreError, createCaseSharingStore, getCaseSharingProfile } from './firestore'
 import { CaseSharingIdentityError, getCaseSharingAccessToken, verifyFirebaseIdToken } from './identity'
 
 const roles = ['admin', 'store_manager', 'assistant_manager']
 const allowedValues: Record<string, readonly string[]> = {
   status: STATUSES,
-  visitState: ['미정', '예정', '방문', '미방문', '일정취소'],
+  visitState: VISIT_STATES,
   purchaseType: ['미선택', '일시불', '구독', '일시불+구독'],
 }
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)

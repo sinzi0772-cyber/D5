@@ -296,3 +296,5 @@
 .customer-status-stack{display:inline-flex;flex-direction:column;align-items:flex-start;gap:5px;vertical-align:middle}.delivery-progress{display:inline-block;border-radius:6px;padding:3px 6px;background:#fff4df;color:#986621;font-size:11px;font-weight:600;line-height:1.4;white-space:nowrap}.delivery-progress.completed{background:#e9f4ee;color:#247653}
 
 .customer-status-stack{max-width:100%}.delivery-progress{max-width:100%;box-sizing:border-box;white-space:normal;word-break:keep-all;text-align:center}
+
+.visit-state-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.visit-state-done{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;font-style:normal;color:#20815f}.drawer .visit-state-field.is-completed select{border-color:#9acdb8;background:#edf8f1;color:#18694b;font-weight:700}.staff-dashboard .date-cell .date-cell-completed{display:inline-flex;align-items:center;gap:3px;width:fit-content;padding:3px 6px;border-radius:6px;background:#e6f4ed;color:#237a56;font-weight:700;font-size:10px;line-height:1.4}

@@ -112,10 +112,13 @@ export const buildExecutiveMetrics = (leads: readonly Lead[], month: string, tod
   const previousMonth = previousMonthFor(month)
   // One task entry per linked customer; retain the selected original record for editing.
   const managingLeads = monthCases.flatMap(item => { const lead = operationalLead(item); return lead?.status === '관리중' ? [lead] : [] })
+  // A manager's explicit visit completion ends follow-up, without changing
+  // the customer's operational status or source-backed financial categories.
+  const followupLeads = managingLeads.filter(lead => lead.visitState !== '구매완료')
   const todayTime = new Date(`${todayDate}T00:00:00Z`).getTime()
-  const overdue = managingLeads.filter(lead => { const date = dateOnly(lead.visitScheduledDate); return date && date < todayDate && lead.visitState !== '방문' && lead.visitState !== '일정취소' })
+  const overdue = followupLeads.filter(lead => { const date = dateOnly(lead.visitScheduledDate); return date && date < todayDate && lead.visitState !== '방문' && lead.visitState !== '일정취소' })
     .sort((a, b) => (a.visitScheduledDate || '').localeCompare(b.visitScheduledDate || ''))
-  const stale = managingLeads.filter(lead => { const date = latestManagementDate(lead); return date && todayTime - new Date(`${date}T00:00:00Z`).getTime() >= 7 * dayInMilliseconds })
+  const stale = followupLeads.filter(lead => { const date = latestManagementDate(lead); return date && todayTime - new Date(`${date}T00:00:00Z`).getTime() >= 7 * dayInMilliseconds })
     .sort((a, b) => latestManagementDate(a).localeCompare(latestManagementDate(b)))
   const partners = new Map<string, ScopedCase[]>()
   const managers = new Map<string, ScopedCase[]>()
@@ -134,7 +137,7 @@ export const buildExecutiveMetrics = (leads: readonly Lead[], month: string, tod
   }
   return {
     month, previousMonth, current: summarizeCases(monthCases), previous: summarizeCases(casesForMonth(cases, previousMonth)),
-    actions: { unassigned: managingLeads.filter(lead => !lead.manager?.trim()), overdue, stale },
+    actions: { unassigned: followupLeads.filter(lead => !lead.manager?.trim()), overdue, stale },
     // A cross-company case may appear in both count rows, but money belongs only to its one basis company.
     partners: [...partners].map(([name, groups]) => ({ name: name.trim() || '업체 미입력', ...summarizeCases(groups) }))
       .sort((a, b) => executiveTotalSalesFor(b) - executiveTotalSalesFor(a) || b.completed - a.completed || b.cases - a.cases || a.name.localeCompare(b.name, 'ko')),

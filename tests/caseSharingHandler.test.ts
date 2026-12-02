@@ -192,6 +192,39 @@ try {
   assert.equal(fromStore('existing').memoHistory?.length, 2)
   assert.equal(fromStore('third').note, '기존 메모')
   assert.equal(commits, 3)
+  const completedVisitMembers = ['existing', 'new-customer', 'third']
+  const visitRequest = { operation: 'save', leadId: 'existing', targetIds: [], members: await revisionsOf(completedVisitMembers), basis: { caseLeadId: 'existing', mergePurchaseAmounts: true } }
+  const beforeVisit = completedVisitMembers.map(id => structuredClone(fromStore(id)))
+  for (const visitState of ['완료됨', '배송완료', null, 1]) {
+    assert.equal((await save({ ...visitRequest, changes: { visitState } })).status, 400, 'Unknown visit values are rejected before save')
+  }
+  assert.equal(commits, 3)
+  const completedVisit = await save({ ...visitRequest, changes: { visitState: '구매완료' } })
+  assert.equal(completedVisit.status, 200, await completedVisit.clone().text())
+  assert.equal(fromStore('existing').visitState, '구매완료')
+  for (const original of beforeVisit) {
+    const next = fromStore(original.id)
+    for (const key of ['status', 'purchaseType', 'lumpSumAmount', 'subscriptionAmount', 'salesRawPeriods', 'subscriptionRawPeriods', 'note', 'memoHistory', 'deliveryScheduledDate', 'caseGroupId', 'caseBasisLeadId', 'caseMergeMemberIds'] as const) assert.deepEqual(next[key], original[key], 'Visit completion preserves ' + key)
+    if (original.id !== 'existing') assert.equal(next.visitState, original.visitState)
+  }
+  assert.equal(commits, 4)
+  const missingDeliveryFields = { ...records.get(fullName('existing'))! }
+  delete missingDeliveryFields.deliveryScheduledDate
+  records.set(fullName('existing'), missingDeliveryFields)
+  const missingDeliveryRequest = { ...visitRequest, members: await revisionsOf(completedVisitMembers) }
+  const beforeMissingDelivery = fromStore('existing')
+  const monetaryChange = await save({ ...missingDeliveryRequest, changes: { visitState: '구매완료', lumpSumAmount: 123456 } })
+  assert.equal(monetaryChange.status, 409)
+  assert.equal((await monetaryChange.json()).code, 'CASE_SAVE_INVALID_DELIVERY')
+  assert.equal(commits, 4)
+  const preservedMissingDelivery = await save({ ...missingDeliveryRequest, changes: { visitState: '구매완료', note: '완료한 고객의 후속 메모' } })
+  assert.equal(preservedMissingDelivery.status, 200, await preservedMissingDelivery.clone().text())
+  const reloadedMissingDelivery = fromStore('existing')
+  assert.equal(reloadedMissingDelivery.deliveryScheduledDate, undefined)
+  assert.equal(reloadedMissingDelivery.visitState, '구매완료')
+  assert.equal(reloadedMissingDelivery.note, '완료한 고객의 후속 메모')
+  for (const key of ['purchaseType', 'purchaseAmount', 'lumpSumAmount', 'subscriptionAmount', 'salesRawPeriods', 'subscriptionRawPeriods', 'caseGroupId', 'caseBasisLeadId', 'caseMergeMemberIds'] as const) assert.deepEqual(reloadedMissingDelivery[key], beforeMissingDelivery[key])
+  assert.equal(commits, 5)
   console.log('Case sharing API verifies authentication, server role recheck, eight-row atomic save, stale-save refusal, new-customer link, and append to existing group with manual edit.')
 } finally {
   globalThis.fetch = originalFetch

@@ -243,7 +243,7 @@ export async function saveCaseCustomerWithStore(store: CaseSharingStore, input: 
     && !isPartnerAppointmentType(input.draft.appointmentType)) {
     fail('CASE_SAVE_INVALID_APPOINTMENT_TYPE', '이업종제휴 또는 상담예약 (이업종)을 선택해주세요.')
   }
-  const deliveryError = caseSaveDeliveryError(input.original, input.draft, linking, input.creating)
+  const deliveryError = caseSaveDeliveryError(input.original, caseLinkLeadFor(input.original, input.draft, input.formBaseline), linking, input.creating)
   if (deliveryError) fail('CASE_SAVE_INVALID_DELIVERY', deliveryError)
   for (const value of [input.draft.purchaseAmount, input.draft.lumpSumAmount, input.draft.subscriptionAmount]) {
     if (value !== undefined && value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) fail('CASE_SAVE_INVALID_AMOUNT', '구매 금액은 0 이상의 올바른 숫자로 입력해주세요.')

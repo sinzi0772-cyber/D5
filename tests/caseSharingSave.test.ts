@@ -462,6 +462,27 @@ async function main(): Promise<void> {
   mergeRace.beforeTransaction = () => mergeRace.guards.set(groupId, { ...mergeGuard, revision: 6 })
   await assert.rejects(() => saveCaseCustomerWithStore(mergeRace, mergeInput), error => error instanceof CaseSaveError && error.code === 'CASE_SAVE_STALE_GROUP')
   assert.equal(mergeRace.committedWrites, 0)
+  const visitOwner = lead('manual-visit-owner', { status: '관리중', caseBasisLeadId: 'manual-visit-owner', purchaseType: '일시불', lumpSumAmount: 1234500, note: '수기금액과 메모 유지', memoHistory: [{ id: 'visit-memo', date: '2026-11-01', manager: '담당 A', content: '보존할 방문 메모' }] })
+  const visitSecondary = lead('manual-visit-secondary', { caseBasisLeadId: visitOwner.id, lumpSumAmount: 777 })
+  const visitMembers = [visitOwner, visitSecondary]
+  const visitGuard = guardFor(visitMembers, { basisLeadId: visitOwner.id })
+  const visitStore = new MemoryStore(visitMembers, [[groupId, visitGuard]])
+  await saveCaseCustomerWithStore(visitStore, saveInput(visitOwner, { ...visitOwner, visitState: '구매완료' }, [visitOwner], { canManageAll: false }))
+  const savedVisitOwner = leadFromDocument(visitOwner.id, visitStore.leads.get(visitOwner.id)!)
+  assert.equal(savedVisitOwner.visitState, '구매완료', 'Assigned manager can save manual visit completion in a grouped customer')
+  for (const key of ['status', 'purchaseType', 'lumpSumAmount', 'salesRawPeriods', 'subscriptionRawPeriods', 'note', 'memoHistory', 'deliveryScheduledDate', 'caseGroupId', 'caseBasisLeadId'] as const) assert.deepEqual(savedVisitOwner[key], visitOwner[key], 'Manual visit completion preserves ' + key)
+  assert.deepEqual(visitStore.leads.get(visitSecondary.id), documentFor(visitSecondary))
+  assert.deepEqual(visitStore.guards.get(groupId), visitGuard)
+  const unscheduledOriginal = lead('unscheduled-visit', { caseGroupId: undefined, status: '구매완료', visitState: '예정', deliveryScheduledDate: undefined, purchaseType: '일시불', lumpSumAmount: 987000, note: '배송일 미정 수기 고객' })
+  const unscheduledStore = new MemoryStore([unscheduledOriginal])
+  const unscheduledBaseline = caseSharingDraftFor(unscheduledOriginal, [unscheduledOriginal]).draft
+  // Readonly prefills can normalize basis/type/total markers even when no money was edited.
+  await saveCaseCustomerWithStore(unscheduledStore, saveInput(unscheduledOriginal, { ...unscheduledBaseline, visitState: '구매완료' }, [unscheduledOriginal], { formBaseline: unscheduledBaseline, canManageAll: false }))
+  const savedUnscheduled = leadFromDocument(unscheduledOriginal.id, unscheduledStore.leads.get(unscheduledOriginal.id)!)
+  assert.equal(savedUnscheduled.visitState, '구매완료')
+  for (const key of ['deliveryScheduledDate', 'status', 'purchaseType', 'purchaseAmount', 'lumpSumAmount', 'subscriptionAmount', 'salesRawPeriods', 'subscriptionRawPeriods', 'note', 'memoHistory', 'caseBasisLeadId'] as const) assert.deepEqual(savedUnscheduled[key], unscheduledOriginal[key], 'Missing-date visit completion preserves ' + key)
+  const changedUnscheduled = new MemoryStore([unscheduledOriginal])
+  await rejectsWithoutMutation(changedUnscheduled, () => saveCaseCustomerWithStore(changedUnscheduled, saveInput(unscheduledOriginal, { ...unscheduledBaseline, visitState: '구매완료', lumpSumAmount: 998000 }, [unscheduledOriginal], { formBaseline: unscheduledBaseline, canManageAll: false })), 'CASE_SAVE_INVALID_DELIVERY')
   console.log('caseSharingSave: whole-basis/explicit merge, atomic links/new record edits, original preservation, mode invalidation, idempotence, permissions and race failures passed')
 }
 

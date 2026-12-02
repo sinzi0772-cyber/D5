@@ -65,7 +65,23 @@ export function deliveryDateValidationMessage(lead: Pick<Lead, 'status'> & Parti
   return isValidDeliverySchedule(date) ? null : '배송 예정일을 YYYY-MM-DD 또는 YYYY-MM 형식으로 입력해주세요.'
 }
 
+function stableDeliveryCheckValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stableDeliveryCheckValue)
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, stableDeliveryCheckValue(item)]))
+  return value
+}
+
+/** Only an existing customer's manual visit completion can preserve a missing delivery date. */
+function isPersonalVisitCompletion(original: Lead, draft: Lead): boolean {
+  if (original.id !== draft.id || original.status !== '구매완료' || draft.status !== original.status
+    || draft.visitState !== '구매완료' || original.deliveryScheduledDate || draft.deliveryScheduledDate) return false
+  const personal = new Set(['visitState', 'visitScheduledDate', 'note', 'memoHistory', 'manager', 'managerEmployeeNo', 'updatedAt'])
+  const facts = (lead: Lead) => Object.fromEntries(Object.entries(lead).filter(([key]) => !personal.has(key)))
+  return JSON.stringify(stableDeliveryCheckValue(facts(original))) === JSON.stringify(stableDeliveryCheckValue(facts(draft)))
+}
+
 export function caseSaveDeliveryError(original: Lead, draft: Lead, linking: boolean, creating: boolean): string | null {
+  if (!linking && !creating && isPersonalVisitCompletion(original, draft)) return null
   // A membership-only change can keep a legacy record's existing delivery data.
   if (linking && !creating && original.status === draft.status
     && !original.deliveryScheduledDate && !draft.deliveryScheduledDate) return null

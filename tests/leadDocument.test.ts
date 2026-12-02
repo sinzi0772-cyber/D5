@@ -20,6 +20,12 @@ assert.equal(leadFromDocument('id', { ...raw, lumpSumAmount: 0 }).lumpSumAmount,
 assert.equal(leadFromDocument('id', { ...raw, purchaseType: '일시불+구독' }).lumpSumAmount, undefined)
 assert.equal(leadFromDocument('id', { purchaseAmount: Infinity, salesRawPeriods: [] }).purchaseAmount, undefined)
 assert.equal(leadFromDocument('id', {}).visitState, '미정')
+const manuallyCompletedVisit = leadFromDocument('saved-visit', { ...raw, status: '관리중', visitState: '구매완료' })
+assert.equal(manuallyCompletedVisit.visitState, '구매완료', 'Manual visit completion survives a saved-document reload')
+assert.equal(manuallyCompletedVisit.status, '관리중', 'Visit completion does not invent a financial customer status')
+assert.equal(manuallyCompletedVisit.lumpSumAmount, lead.lumpSumAmount)
+assert.equal(manuallyCompletedVisit.note, lead.note)
+for (const invalidVisit of ['완료됨', '배송완료', 1, null, {}, []]) assert.equal(leadFromDocument('saved-visit', { ...raw, visitState: invalidVisit }).visitState, '미정')
 assert.equal(normalizedLeadStatus('상담마감'), '상담 마감')
 assert.equal(normalizedLeadStatus('종결'), '취소')
 

@@ -503,4 +503,38 @@ for (const key of ['completed', 'active', 'closed', 'canceled'] as const) assert
 assert.deepEqual(selectedForeignGlobal.managers.map(row => row.name), ['선택 담당'])
 assert.equal(JSON.stringify(selectedForeignRows), selectedForeignBefore)
 
+
+// Explicit manual visit completion ends all follow-up queues. It remains a
+// separate fact from CRM purchase status, deliveries and financial source data.
+const manualVisitBaseline = lead('manual-visit-complete', {
+  registeredAt: '2026-09-03', visitScheduledDate: '2026-09-04', status: '관리중', visitState: '미정',
+  purchaseType: '일시불', lumpSumAmount: 3_000_000,
+  salesRawPeriods: { '2026-09': rawPeriod() },
+  memoHistory: [{ id: 'manual-visit-memo', date: '2026-09-05', manager: '확인 담당', content: '기존 메모 보존' }],
+})
+const manualVisitComplete = { ...manualVisitBaseline, visitState: '구매완료' as const }
+const beforeManualVisit = JSON.stringify(manualVisitComplete)
+const withoutManualVisitCompletion = buildExecutiveMetrics([manualVisitBaseline], '2026-09', '2026-10-19')
+const withManualVisitCompletion = buildExecutiveMetrics([manualVisitComplete], '2026-09', '2026-10-19')
+for (const key of ['unassigned', 'overdue', 'stale'] as const) {
+  assert.deepEqual(withoutManualVisitCompletion.actions[key].map(row => row.id), ['manual-visit-complete'])
+  assert.deepEqual(withManualVisitCompletion.actions[key], [], key + ' does not reopen manager-completed visit follow-up')
+}
+assert.deepEqual(withManualVisitCompletion.current, withoutManualVisitCompletion.current, 'Manual visit completion changes neither customer categories nor RAW sales/commission totals')
+assert.deepEqual(withManualVisitCompletion.partners, withoutManualVisitCompletion.partners)
+assert.deepEqual(withManualVisitCompletion.managers, withoutManualVisitCompletion.managers)
+assert.equal(withManualVisitCompletion.current.active, 1, 'Visit completion does not silently change managing status to purchase complete')
+assert.equal(JSON.stringify(manualVisitComplete), beforeManualVisit, 'Manual amounts, source proofs and memos remain untouched')
+const followupControls = [
+  lead('pending-visit', { manager: '담당', visitScheduledDate: '2026-09-06', visitState: '예정' }),
+  lead('missed-visit', { manager: '담당', visitScheduledDate: '2026-09-07', visitState: '미방문' }),
+  ...(['관리중', '구매완료', '상담 마감', '취소'] as const).map((status, index) => lead('visit-done-status-' + index, {
+    status, visitState: '구매완료', visitScheduledDate: '2026-09-01',
+  })),
+]
+const controlActions = buildExecutiveMetrics(followupControls, '2026-09', '2026-10-19').actions
+assert.deepEqual(controlActions.overdue.map(row => row.id), ['pending-visit', 'missed-visit'], 'Other pending/missed visits remain overdue; manual completion is finished for every customer status')
+assert.deepEqual(controlActions.stale.map(row => row.id), ['pending-visit', 'missed-visit'])
+assert.deepEqual(controlActions.unassigned, [])
+
 console.log('Executive metrics: cohort, selected-basis-only categories, scoped drilldowns/actions/managers, combined total-sales display, lump-sum/subscription confirmed and pending bases, and commission passed.')

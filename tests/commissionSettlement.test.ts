@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { buildCommissionSettlementMetrics, deliveryDateValidationMessage, expectedSettlementMonthFor, isValidDeliveryDate } from '../src/lib/commissionSettlement.ts'
+import { buildCommissionSettlementMetrics, caseSaveDeliveryError, deliveryDateValidationMessage, expectedSettlementMonthFor, isValidDeliveryDate } from '../src/lib/commissionSettlement.ts'
 import { deliveryScheduleFor, isValidDeliveryMonth, rawDeliveryRequestDatesFor } from '../src/lib/deliverySchedule.ts'
 import { expectedRebateFor } from '../src/lib/salesFinance.ts'
 import type { Lead } from '../src/types.ts'
@@ -48,6 +48,26 @@ for (const status of ['관리중', '상담 마감', '취소'] as const) {
   assert.equal(deliveryDateValidationMessage({ status, deliveryScheduledDate: '2026-10-07' }), null)
   assert.ok(deliveryDateValidationMessage({ status, deliveryScheduledDate: '2026-02-30' }))
 }
+
+const missingDeliveryOriginal = lead('visit-only-missing-delivery', { visitState: '예정', deliveryScheduledDate: undefined })
+const missingDeliveryVisit = { ...missingDeliveryOriginal, visitState: '구매완료' as const, note: '방문 후 구매완료 확인' }
+const preservedVisitFacts = JSON.stringify(missingDeliveryOriginal)
+assert.equal(caseSaveDeliveryError(missingDeliveryOriginal, missingDeliveryVisit, false, false), null)
+assert.equal(caseSaveDeliveryError(missingDeliveryVisit, { ...missingDeliveryVisit, note: '완료 후 후속 메모' }, false, false), null, 'Completed visit remains editable without inventing a date')
+assert.equal(expectedSettlementMonthFor(missingDeliveryVisit), null, 'Visit completion never invents a delivery or settlement month')
+assert.equal(expectedRebateFor(missingDeliveryVisit), expectedRebateFor(missingDeliveryOriginal))
+assert.equal(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, lumpSumAmount: 2000000 }, false, false), '구매완료 고객은 배송 예정일을 입력해주세요.')
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, purchaseType: '일시불+구독', subscriptionAmount: 1000 }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, lumpSumSourceId: 'another-source' }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, salesRawPeriods: {} }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, caseBasisLeadId: 'another-basis' }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, caseGroupId: 'another-group' }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, appointmentType: '상담예약(이업종)' }, false, false))
+assert.ok(caseSaveDeliveryError({ ...missingDeliveryOriginal, status: '관리중' }, missingDeliveryVisit, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, missingDeliveryVisit, false, true))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, deliveryScheduledDate: '2026-02-30' }, false, false))
+assert.ok(caseSaveDeliveryError(missingDeliveryOriginal, { ...missingDeliveryVisit, visitState: '방문' }, false, false))
+assert.equal(JSON.stringify(missingDeliveryOriginal), preservedVisitFacts)
 
 const rows = [
   lead('december', { deliveryScheduledDate: '2026-12-31' }),
