@@ -60,6 +60,7 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   latestUndoState.current = { lastImport, undoConfirm }
   const isMutating = busy !== null
   const confirmButton = useRef<HTMLButtonElement>(null)
+  const pasteInput = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     mounted.current = true
@@ -114,6 +115,11 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
     request.current?.abort()
     setInput(previous => ({ ...previous, ...next }))
     setPreview(null); setError(''); setShowAll(false)
+  }
+  const focusPaste = () => {
+    if (isApplying.current) return
+    pasteInput.current?.focus({ preventScroll: true })
+    pasteInput.current?.select()
   }
   const selectKind = (index: number) => {
     const kind = sourceKinds[index].kind
@@ -175,13 +181,18 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
       <div className="raw-paste-body">
         {undoConfirm && lastImport ? <section className="raw-paste-undo-confirm" aria-label="최근 저장 원복 확인"><Undo2 size={28}/><h3>최근 저장을 원복할까요?</h3><p><strong>{periodLabel(lastImport.period)} · {sourceKinds.find(source => source.kind === lastImport.kind)?.label}</strong></p><p>{lastImport.changedCount}건을 이번 저장 전 상태로 되돌립니다.</p><small>저장 후 수정되거나 연결된 고객이 있으면 원복을 중단합니다.</small></section> : result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.mode === 'undone' ? result.repeat ? '이미 원복한 저장입니다.' : result.count + '건을 원복했습니다.' : result.repeat ? '이미 저장된 자료입니다.' : '저장했습니다.'}</h3>{result.mode === 'undone' ? <p>고객 목록과 업체 화면을 저장 전 기준으로 갱신했습니다.</p> : <SourceReview comparison={result.sourceComparison} showAll={showAll} onToggle={() => setShowAll(value => !value)}/>}<button type="button" className="btn secondary" onClick={() => { setResult(null); setShowAll(false) }}>다른 자료 저장</button></div> : <>
           <div className="raw-paste-source-tabs" role="tablist" aria-label="자료 종류">
-            {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={isMutating} onClick={() => change({ kind })} onKeyDown={event => {
+            {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={isMutating} onClick={() => { change({ kind }); focusPaste() }} onPaste={event => {
+              if (isApplying.current) return
+              const text = event.clipboardData.getData('text/plain')
+              if (text) { event.preventDefault(); change({ kind, text }); focusPaste() }
+            }} onKeyDown={event => {
+              if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') { focusPaste(); return }
               const next = event.key === 'ArrowRight' ? (index + 1) % sourceKinds.length : event.key === 'ArrowLeft' ? (index + sourceKinds.length - 1) % sourceKinds.length : event.key === 'Home' ? 0 : event.key === 'End' ? sourceKinds.length - 1 : null
               if (next !== null) { event.preventDefault(); selectKind(next) }
             }}><Icon size={21}/><span>{label}</span></button>)}
           </div>
           <div id="raw-paste-input-panel" role="tabpanel" aria-labelledby={'raw-paste-tab-' + input.kind}>
-            <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={isMutating} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/></label>
+            <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea ref={pasteInput} id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={isMutating} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/></label>
           </div>
           {busy === 'preview' ? <p className="raw-paste-checking" role="status">검토 중…</p> : preview ? <SourceReview comparison={preview.sourceComparison} showAll={showAll} onToggle={() => setShowAll(value => !value)}/> : null}
           {preview?.applyMessage && !busy ? <p className="raw-paste-application-note">고객 반영은 별도 확인이 필요합니다.</p> : null}
