@@ -132,12 +132,14 @@ function Ranking({ rows, kind, onSelectManager }: { rows: PerformanceRow[]; kind
   return rows.length > 0 ? <div className="exec-ranking-list">{rows.map((row, index) => <div className="exec-ranking" key={row.name}>
     <span>{index + 1}</span>
     <div className="exec-ranking-identity">
-      {kind === 'manager' && onSelectManager ? <ManagerLink name={row.name} onSelect={onSelectManager}/> : <strong title={row.name}>{row.name}</strong>}
-      <small>{kind === 'referral' ? `구매완료 ${row.completed.toLocaleString('ko-KR')}건` : salesProgressLabel(row, kind === 'manager' ? 'manager' : 'partner')}</small>
-    </div>
-    <div className="exec-ranking-value">{kind === 'manager' ? <strong>{row.completed}<small>건 성공</small></strong>
-      : kind === 'referral' ? <strong>{row.cases.toLocaleString('ko-KR')}<small>건 접수</small></strong>
-      : <strong>{row.basisRequiredCount && executiveTotalSalesFor(row) === 0 ? '기준 확인 필요' : won(kind === 'commission' ? row.expectedCommission : executiveTotalSalesFor(row))}</strong>}
+      {kind === 'manager' && onSelectManager ? <ManagerLink name={row.name} onSelect={onSelectManager}/> : <strong className="exec-ranking-name" title={row.name}>{row.name}</strong>}
+      <div className="exec-ranking-detail">
+        <small title={salesProgressLabel(row, kind === 'manager' ? 'manager' : 'partner')}>{kind === 'referral' ? '구매완료 '+row.completed.toLocaleString('ko-KR')+'건' : kind === 'manager' ? '배정 '+row.cases.toLocaleString('ko-KR')+'건' : '접수 '+row.cases.toLocaleString('ko-KR')+'건 · 구매 '+row.completed.toLocaleString('ko-KR')+'건'}</small>
+        <div className="exec-ranking-value">{kind === 'manager' ? <strong>구매 {row.completed}<small>건</small></strong>
+          : kind === 'referral' ? <strong>{row.cases.toLocaleString('ko-KR')}<small>건 접수</small></strong>
+          : <strong>{row.basisRequiredCount && executiveTotalSalesFor(row) === 0 ? '기준 확인 필요' : won(kind === 'commission' ? row.expectedCommission : executiveTotalSalesFor(row))}</strong>}
+        </div>
+      </div>
     </div>
   </div>)}</div> : <p className="exec-empty">{emptyMessage}</p>
 }

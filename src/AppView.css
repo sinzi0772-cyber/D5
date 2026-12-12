@@ -298,3 +298,112 @@
 .customer-status-stack{max-width:100%}.delivery-progress{max-width:100%;box-sizing:border-box;white-space:normal;word-break:keep-all;text-align:center}
 
 .visit-state-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.visit-state-done{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;font-style:normal;color:#20815f}.drawer .visit-state-field.is-completed select{border-color:#9acdb8;background:#edf8f1;color:#18694b;font-weight:700}.staff-dashboard .date-cell .date-cell-completed{display:inline-flex;align-items:center;gap:3px;width:fit-content;padding:3px 6px;border-radius:6px;background:#e6f4ed;color:#237a56;font-weight:700;font-size:10px;line-height:1.4}
+
+/* Compact staff workspace: preserve readable type and every operational control. */
+@media screen {
+  .content.staff-dashboard { max-width: 1920px; padding: 16px 20px 28px; }
+  .staff-dashboard .page-heading { gap: 14px; margin-bottom: 9px; }
+  .staff-dashboard .page-heading h1 { font-size: 23px; }
+  .staff-dashboard .heading-actions { gap: 5px; }
+  .staff-dashboard .heading-actions .btn { min-height: 33px; padding: 7px 9px; }
+  .staff-dashboard .workspace-view-controls { margin-bottom: 9px; padding: 4px 10px; }
+  .staff-dashboard .workspace-view-switch button { padding: 6px 10px; }
+  .staff-dashboard .workspace-period-controls select { min-height: 32px; height: 32px; padding-top: 5px; padding-bottom: 5px; line-height: 1.3; }
+  .staff-dashboard .metrics-panel { margin-bottom: 10px; }
+  .staff-dashboard .metrics-panel-body { padding: 8px 10px; }
+  .staff-dashboard .exec-dashboard { gap: 8px; }
+  .staff-dashboard .exec-overview { gap: 10px; }
+  .staff-dashboard .exec-kpis { gap: 7px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) { min-height: 84px; padding: 9px 11px; }
+  .staff-dashboard .exec-kpi-sales { min-height: 50px; padding: 8px 11px; }
+  .staff-dashboard .exec-kpi-value strong { font-size: 26px; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-value strong { font-size: 24px; }
+  .staff-dashboard .exec-month-detail-body { padding: 10px; gap: 10px; }
+  .staff-dashboard .exec-details > summary { padding: 8px 10px; }
+  .staff-dashboard .monthly-report-secondary-body { container-type: inline-size; container-name: staff-rankings; padding: 10px; gap: 9px; }
+  .staff-dashboard .exec-highlights { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 9px; }
+  .staff-dashboard .exec-highlight { padding: 11px 12px; border-radius: 9px; }
+  .staff-dashboard .exec-highlight > header { align-items: center; padding-bottom: 7px; gap: 8px; }
+  .staff-dashboard .exec-highlight h3 { font-size: 14px; }
+  .staff-dashboard .exec-highlight header > span { font-size: 10px; }
+  .staff-dashboard .exec-ranking-list { gap: 0; }
+  .staff-dashboard .exec-ranking { grid-template-columns: 20px minmax(0, 1fr); gap: 8px; min-height: 0; padding: 7px 0; }
+  .staff-dashboard .exec-ranking + .exec-ranking { border-top: 1px solid #e5ece8; }
+  .staff-dashboard .exec-ranking > span:first-child { width: 20px; height: 20px; border-radius: 6px; font-size: 11px; }
+  .staff-dashboard .exec-ranking .exec-ranking-identity { min-width: 0; }
+  .staff-dashboard .exec-ranking .exec-ranking-name { display: block; color: #355348; font-size: 13px; line-height: 1.45; text-align: left; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .staff-dashboard .exec-ranking .exec-manager-link { display: inline-flex; min-height: 0; padding: 0; font-size: 13px; line-height: 1.45; }
+  .staff-dashboard .exec-ranking .exec-manager-link > span { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+  .staff-dashboard .exec-ranking-detail { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 6px; margin-top: 3px; }
+  .staff-dashboard .exec-ranking-detail > small { display: block; margin: 0; color: #74867d; font-size: 11px; line-height: 1.5; }
+  .staff-dashboard .exec-ranking .exec-ranking-value { margin-left: auto; min-width: 0; }
+  .staff-dashboard .exec-ranking .exec-ranking-value > strong { display: block; color: #237458; font-size: 15px; line-height: 1.4; text-align: right; white-space: nowrap; overflow: visible; text-overflow: clip; font-variant-numeric: tabular-nums; }
+  .staff-dashboard .exec-ranking .exec-ranking-value small { display: inline; margin: 0 0 0 2px; color: #74867d; font-size: 10px; font-weight: 500; }
+  .staff-dashboard .monthly-report { padding: 18px 20px; }
+  .staff-dashboard .monthly-report-header { margin-bottom: 14px; }
+  .staff-dashboard .monthly-report-kpis { margin-bottom: 16px; gap: 9px; }
+  .staff-dashboard .monthly-report-kpi { padding: 12px; }
+  .staff-dashboard .monthly-report-column { gap: 16px; }
+  .staff-dashboard .monthly-report-priority { margin-top: 16px; padding: 11px 13px; }
+  .staff-dashboard .customer-panel .panel-head { min-height: 52px; padding: 8px 12px; gap: 12px; }
+  .staff-dashboard .customer-panel .filters { padding: 8px 12px; gap: 10px; }
+  .staff-dashboard .customer-panel .filters select { height: 33px; }
+  .staff-dashboard .customer-panel .filter-summary { min-height: 29px; padding: 3px 12px; }
+  .staff-dashboard .customer-panel .filter-summary:has(.active-filters:empty) { min-height: 23px; padding-top: 2px; padding-bottom: 2px; }
+  .staff-dashboard .customer-panel .table-wrap > table { min-width: 1060px; }
+  .staff-dashboard .customer-panel .table-wrap > table th { padding: 8px 9px; }
+  .staff-dashboard .customer-panel .table-wrap > table td { height: 56px; padding: 8px 9px; }
+  .staff-dashboard .customer-panel .badge { padding: 4px 6px; }
+}
+@container staff-rankings (min-width: 1080px) {
+  .staff-dashboard .exec-highlights { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media screen and (min-width: 1051px) {
+  .staff-dashboard .customer-panel .filter-field { display: flex; align-items: center; gap: 7px; }
+  .staff-dashboard .customer-panel .filter-field > span { flex: none; margin: 0; }
+  .staff-dashboard .customer-panel .filter-field > select { flex: 1; min-width: 0; }
+  .staff-dashboard .exec-overview { grid-template-columns: minmax(0, 1.25fr) minmax(340px, 1fr); }
+  .staff-dashboard .exec-overview .monthly-commission { padding: 10px 11px; }
+  .staff-dashboard .monthly-commission-heading { align-items: center; gap: 10px; }
+  .staff-dashboard .monthly-commission-heading h3 { margin: 0; }
+  .staff-dashboard .monthly-commission-period { display: flex; align-items: center; gap: 6px; }
+  .staff-dashboard .monthly-commission-period select { height: 30px; }
+  .staff-dashboard .monthly-commission-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 8px 0; }
+  .staff-dashboard .monthly-commission-selected { gap: 3px 8px; }
+  .staff-dashboard .monthly-commission-selected > strong { font-size: 25px; }
+  .staff-dashboard .monthly-commission-undated { display: grid; gap: 2px; padding: 5px 7px; text-align: right; }
+  .staff-dashboard .monthly-commission-undated small { font-size: 10px; }
+  .staff-dashboard .monthly-commission-note { padding: 3px 0; }
+  .staff-dashboard .monthly-commission-details { margin-top: 5px; }
+  .staff-dashboard .monthly-commission-details > summary { padding: 7px 8px; }
+}
+@media screen and (max-width: 1050px) and (min-width: 681px) {
+  .content.staff-dashboard { padding: 14px 16px 24px; }
+  .staff-dashboard .exec-overview .monthly-commission { padding: 10px 12px; }
+  .staff-dashboard .monthly-commission-summary { margin: 0; }
+}
+@media screen and (max-width: 680px) {
+  .content.staff-dashboard { padding: 12px 10px 22px; }
+  .staff-dashboard .page-heading { gap: 10px; }
+  .staff-dashboard .page-heading h1 { font-size: 22px; }
+  .staff-dashboard .heading-actions .btn { min-height: 36px; padding: 7px 5px; }
+  .staff-dashboard .workspace-view-controls { padding: 7px 8px; gap: 8px; }
+  .staff-dashboard .metrics-panel-body { padding: 9px; }
+  .staff-dashboard .exec-kpi:not(.exec-kpi-sales) { min-height: 88px; padding: 9px; }
+  .staff-dashboard .exec-kpi-sales { min-height: 58px; }
+  .staff-dashboard .exec-kpi-sales .exec-kpi-value strong { font-size: 23px; }
+  .staff-dashboard .exec-month-detail-body { padding: 8px; }
+  .staff-dashboard .monthly-report-secondary-body { padding: 8px; gap: 8px; }
+  .staff-dashboard .monthly-report { padding: 16px 12px; }
+  .staff-dashboard .monthly-report-kpis { gap: 8px; }
+  .staff-dashboard .monthly-report-priority { padding: 12px; }
+  .staff-dashboard .customer-panel .panel-head { gap: 8px; padding: 10px; }
+  .staff-dashboard .customer-panel .filters { padding: 8px 10px; gap: 8px; }
+  .staff-dashboard .customer-panel .filter-summary { padding: 4px 10px; }
+}
+@media screen and (max-width: 600px) {
+  .staff-dashboard .exec-highlights { grid-template-columns: minmax(0, 1fr); }
+  .staff-dashboard .exec-highlight { padding: 10px 11px; }
+  .staff-dashboard .exec-ranking { padding: 8px 0; }
+  .staff-dashboard .exec-ranking .exec-manager-link { min-height: 32px; margin: -4px 0; padding: 4px 0; }
+}

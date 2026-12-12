@@ -250,14 +250,16 @@
 .exec-highlight header p { margin: 0; color: #84918b; font-size: 12px; line-height: 1.5; }
 .exec-highlight header>span { color: #8a9b94; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .exec-ranking-list { display: grid; gap: 11px; }
-.exec-ranking { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding-top: 4px; min-height: 44px; }
+.exec-ranking { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 10px; padding-top: 4px; min-height: 44px; }
 .exec-ranking>span:first-child { display: grid; place-items: center; width: 23px; height: 23px; margin-top: 1px; border-radius: 7px; background: #edf5ef; color: #5b816c; font-size: 12px; font-weight: 800; }
 .exec-ranking:first-child>span:first-child { background: #275e4d; color: #fff; }
 .exec-ranking>div { min-width: 0; }
-.exec-ranking>div strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #355348; font-size: 13px; font-weight: 700; }
-.exec-ranking>div small { display: block; margin-top: 4px; color: #829188; font-size: 12px; line-height: 1.5; }
-.exec-ranking>div:last-child strong { color: #237458; font-size: 15px; text-align: right; }
-.exec-ranking>div:last-child small { display: inline; margin-left: 3px; }
+.exec-ranking-name { display: block; overflow-wrap: anywhere; white-space: normal; color: #355348; font-size: 13px; font-weight: 700; line-height: 1.45; }
+.exec-ranking-detail { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; margin-top: 4px; }
+.exec-ranking-detail>small { display: block; margin: 0; color: #829188; font-size: 12px; line-height: 1.5; }
+.exec-ranking-value { margin-left: auto; min-width: 0; }
+.exec-ranking-value strong { display: block; color: #237458; font-size: 15px; text-align: right; white-space: nowrap; }
+.exec-ranking-value small { display: inline; margin-left: 3px; }
 .exec-ranking>strong { font-size: 15px; color: #237458; text-align: right; white-space: nowrap; }
 .exec-ranking>strong small { display: block; margin-top: 4px; color: #819188; font-size: 12px; font-weight: 500; }
 .exec-kpi-progress .exec-kpi-value strong { font-size: 28px; }
@@ -394,7 +396,7 @@
   .exec-highlight { padding: 15px 12px; }
   .exec-highlight header { flex-direction: column; align-items: flex-start; gap: 4px; }
   .exec-highlight header p { text-align: left; }
-  .exec-ranking { grid-template-columns: 21px minmax(0, 1fr) auto; gap: 8px; }
+  .exec-ranking { grid-template-columns: 21px minmax(0, 1fr); gap: 8px; }
   .exec-ranking>div strong { font-size: 12px; }
   .exec-ranking>strong { font-size: 14px; }
   .exec-closure-strip { gap: 8px; padding: 12px; }
@@ -448,7 +450,7 @@
   .exec-highlight header p,
   .exec-section-head p { font-size: 10px; }
   .exec-ranking-list { gap: 8px; }
-  .exec-ranking>div.exec-ranking-value strong { font-size: 10px; }
+  .exec-ranking .exec-ranking-value strong { font-size: 10px; }
   .exec-ranking>.exec-ranking-identity strong { white-space: normal; overflow-wrap: anywhere; }
   .exec-ranking>div strong,
   .exec-ranking>div small,
