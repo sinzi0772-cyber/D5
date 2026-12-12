@@ -6,6 +6,7 @@ import type { Lead } from '../types'
 import { latestManagementMemoDateFor } from '../lib/memoHistory'
 import { MonthlyCommissionPanel } from './MonthlyCommissionPanel'
 import { MonthlyReport } from './MonthlyReport'
+import { ExecutiveDetailMenu } from './ExecutiveDetailMenu'
 import { buildMonthlyReport } from '../lib/monthlyReport'
 import './ExecutiveDashboard.css'
 
@@ -32,7 +33,7 @@ const queueInfo: Record<Queue, { title: string }> = {
   closed: { title: `${consultationClosedLabel} 고객 확인` },
 }
 
-export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, onSelectManager, children }: { leads: Lead[]; partnerLabel: string; month: string; onSelectLead: (lead: Lead) => void; onSelectManager: (name: string) => void; children?: React.ReactNode }) {
+export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, onSelectManager, children, accessCount }: { leads: Lead[]; partnerLabel: string; month: string; onSelectLead: (lead: Lead) => void; onSelectManager: (name: string) => void; children?: React.ReactNode; accessCount?: number }) {
   const today = koreanToday()
   const [queue, setQueue] = useState<Queue | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('report') === 'monthly')
@@ -99,10 +100,11 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
       <section className="exec-highlight"><header><div><h3>담당자 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedManagers.slice(0, 3)} kind="manager" onSelectManager={onSelectManager}/></section>
     </div>
 
-    <PerformanceTable title="업체별 상세 성과" rows={metrics.partners} month={month} kind="partner"/>
-    <PerformanceTable title="담당자별 상세 성과" rows={sortedManagers} month={month} kind="manager" onSelectManager={onSelectManager}/>
-
-    {children}
+    <ExecutiveDetailMenu items={[
+      { id: 'partners', label: '업체별 성과', count: metrics.partners.length+'개 업체', content: <PerformanceTable title="업체별 상세 성과" rows={metrics.partners} month={month} kind="partner"/> },
+      { id: 'managers', label: '담당자별 성과', count: sortedManagers.length+'명', content: <PerformanceTable title="담당자별 상세 성과" rows={sortedManagers} month={month} kind="manager" onSelectManager={onSelectManager}/> },
+      ...(children ? [{ id: 'access', label: '직원 접속 기록', count: accessCount === undefined ? undefined : accessCount+'명', content: children }] : []),
+    ]}/>
     </div>
     </details>
     </div>
@@ -156,9 +158,7 @@ function PerformanceTable({ title, rows, month, kind, onSelectManager }: { title
     const result = sort.key === 'name' ? a.name.localeCompare(b.name, 'ko') : sort.key === 'salesProgress' ? a.completed - b.completed || a.cases - b.cases : sort.key === 'sales' ? executiveTotalSalesFor(a) - executiveTotalSalesFor(b) : a[sort.key] - b[sort.key]
     return result * (sort.direction === 'asc' ? 1 : -1) || a.name.localeCompare(b.name, 'ko')
   })
-  return <details className="exec-details">
-    <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>{title}</strong><small>{rows.length}{kind === 'partner' ? '개 업체' : '명'}</small></summary>
-    <div className="exec-detail-body">
+  return <div className="exec-detail-body">
 
       <div className="exec-table-scroll"><table className="exec-table" aria-label={`${monthLabel(month)} ${title}`}>
         <thead><tr>{columns.map(column => <th key={column.key} aria-sort={sort.key === column.key ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}>
@@ -169,5 +169,4 @@ function PerformanceTable({ title, rows, month, kind, onSelectManager }: { title
       </table></div>
       {rows.length === 0 ? <p className="exec-empty">선택한 접수월의 데이터가 없습니다.</p> : null}
     </div>
-  </details>
 }

@@ -879,9 +879,8 @@ export default function App() {
         </div> : <>
         <section className="metrics-panel" aria-label="운영 요약">
           <div className="metrics-panel-body">
-            <ExecutiveDashboard leads={leads} month={intakeMonth} partnerLabel={partnerFilter} onSelectLead={lead => { setActive(lead); setCreating(false); setOpenMemoOnDrawer(false) }} onSelectManager={openManagerView}>
-            {currentUser && <details className="usage-insight-details">
-              <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>직원 접속 기록</strong><span>기간 누적 · 접속 사용자 {loginExperienceCount}명</span></summary>
+            <ExecutiveDashboard leads={leads} month={intakeMonth} partnerLabel={partnerFilter} accessCount={loginExperienceCount} onSelectLead={lead => { setActive(lead); setCreating(false); setOpenMemoOnDrawer(false) }} onSelectManager={openManagerView}>
+            {currentUser && <section className="exec-access-content" aria-label="직원 접속 기록">
               <section className="usage-insight">
               <div className="usage-insight-title"><div><span>SITE ACCESS INSIGHT</span><h3>직원 접속 기록</h3></div></div>
               <div className="usage-banner"><span>사용 흐름</span><strong>{usageMessage}</strong></div>
@@ -896,7 +895,7 @@ export default function App() {
                 <div className="access-log-scroll"><table className="access-log-table"><thead><tr><th>사용자</th><th>사번</th><th>직책</th><th>최초 접속</th><th>최근 접속</th><th scope="col" aria-sort={accessCountSort === 'asc' ? 'ascending' : accessCountSort === 'desc' ? 'descending' : 'none'}><button type="button" className={`sort-header ${accessCountSort ? 'active' : ''}`} aria-label={`접속 횟수 ${accessCountSort === 'desc' ? '오름차순' : '내림차순'} 정렬`} onClick={() => setAccessCountSort(current => current === 'desc' ? 'asc' : 'desc')}>접속 횟수<span aria-hidden="true">{accessCountSort === 'asc' ? '↑' : accessCountSort === 'desc' ? '↓' : '↕'}</span></button></th></tr></thead><tbody>{sortedAccessRows.map(row=><tr key={row.employeeNo}><td>{row.displayName}</td><td>{row.employeeNo}</td><td>{roleLabel(row.role)}</td><td>{formatDateTime(row.usage?.firstSeenAt)}</td><td>{formatDateTime(row.usage?.lastSeenAt)}</td><td>{row.usage?.visitCount||0}회</td></tr>)}</tbody></table>{accessRows.length===0&&<p className="access-log-empty">사용자 정보를 불러오는 중…</p>}</div>
               </details>
               </section>
-            </details>}
+            </section>}
             </ExecutiveDashboard>
           </div>
         </section>
