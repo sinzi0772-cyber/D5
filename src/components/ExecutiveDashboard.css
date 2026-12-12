@@ -410,6 +410,21 @@
   .exec-month-detail-body { padding: 12px; }
 }
 
+/* Each ranking keeps its own visual identity without adding explanatory copy. */
+.exec-highlight-referral { --ranking-accent: #2c5ea8; --ranking-tint: #f5f8fe; --ranking-line: #d5e1f1; --ranking-icon: #e8f0fc; }
+.exec-highlight-sales { --ranking-accent: #0f766e; --ranking-tint: #f3faf8; --ranking-line: #cde5df; --ranking-icon: #def2ec; }
+.exec-highlight-commission { --ranking-accent: #98620f; --ranking-tint: #fffaf2; --ranking-line: #ecdfc5; --ranking-icon: #fff0cf; }
+.exec-highlight-manager { --ranking-accent: #7549a8; --ranking-tint: #faf7fe; --ranking-line: #dfd3ef; --ranking-icon: #eee6f8; }
+.exec-highlight-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.exec-highlight-icon { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 7px; background: var(--ranking-icon, #edf5ef); color: var(--ranking-accent, #237458); }
+.staff-dashboard .exec-highlight { border-color: var(--ranking-line, #dbe6e0); border-top: 3px solid var(--ranking-accent, #237458); background: var(--ranking-tint, #fff); }
+.staff-dashboard .exec-highlight .exec-highlight-title h3 { color: var(--ranking-accent, #355348); }
+.staff-dashboard .exec-highlight header > span { padding: 2px 5px; border: 1px solid var(--ranking-line, #dbe6e0); border-radius: 4px; color: var(--ranking-accent, #74867d); font-size: 9px; line-height: 1.4; }
+.staff-dashboard .exec-highlight .exec-ranking > span:first-child { background: var(--ranking-icon, #edf5ef); color: var(--ranking-accent, #5b816c); }
+.staff-dashboard .exec-highlight .exec-ranking:first-child > span:first-child { background: var(--ranking-accent, #275e4d); color: #fff; }
+.staff-dashboard .exec-highlight .exec-ranking + .exec-ranking { border-top-color: var(--ranking-line, #e5ece8); }
+.staff-dashboard .exec-highlight .exec-ranking .exec-ranking-value > strong { color: var(--ranking-accent, #237458); }
+
 @media (prefers-reduced-motion: reduce) {
   .exec-action { transition: none; }
 }

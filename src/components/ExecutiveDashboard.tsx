@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, CheckCircle2, Clock3, Printer, UsersRound, X } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2, Clock3, Printer, ShoppingBag, Trophy, UserRoundPlus, UsersRound, Wallet, X } from 'lucide-react'
 import { buildExecutiveMetrics, executiveTotalSalesFor, getExecutiveMonthCaseLeads, getTopCommissionPartners, getTopReferralPartners, type ExecutivePeriodSummary } from '../lib/executiveMetrics'
 import { customerDisplayLabel, customerStatusLabel } from '../lib/customerDisplay'
 import type { Lead } from '../types'
@@ -94,10 +94,10 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
     <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>업체·담당자 상세</strong></summary>
     <div className="monthly-report-secondary-body">
     <div className="exec-highlights">
-      <section className="exec-highlight exec-highlight-referral" aria-label="접수 많은 업체 TOP 3"><header><div><h3>접수 많은 업체</h3></div><span>TOP 3</span></header><Ranking rows={topReferralPartners} kind="referral"/></section>
-      <section className="exec-highlight"><header><div><h3>업체 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedPartners.slice(0, 3)} kind="partner"/></section>
-      <section className="exec-highlight exec-highlight-commission"><header><div><h3>업체 예상 수수료</h3></div><span>TOP 3</span></header><Ranking rows={topCommissionPartners} kind="commission"/></section>
-      <section className="exec-highlight"><header><div><h3>담당자 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedManagers.slice(0, 3)} kind="manager" onSelectManager={onSelectManager}/></section>
+      <section className="exec-highlight exec-highlight-referral" aria-label="접수 많은 업체 TOP 3"><header><div className="exec-highlight-title"><span className="exec-highlight-icon" aria-hidden="true"><UserRoundPlus size={15}/></span><h3>접수 많은 업체</h3></div><span>TOP 3</span></header><Ranking rows={topReferralPartners} kind="referral"/></section>
+      <section className="exec-highlight exec-highlight-sales"><header><div className="exec-highlight-title"><span className="exec-highlight-icon" aria-hidden="true"><ShoppingBag size={15}/></span><h3>업체 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedPartners.slice(0, 3)} kind="partner"/></section>
+      <section className="exec-highlight exec-highlight-commission"><header><div className="exec-highlight-title"><span className="exec-highlight-icon" aria-hidden="true"><Wallet size={15}/></span><h3>업체 예상 수수료</h3></div><span>TOP 3</span></header><Ranking rows={topCommissionPartners} kind="commission"/></section>
+      <section className="exec-highlight exec-highlight-manager"><header><div className="exec-highlight-title"><span className="exec-highlight-icon" aria-hidden="true"><Trophy size={15}/></span><h3>담당자 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedManagers.slice(0, 3)} kind="manager" onSelectManager={onSelectManager}/></section>
     </div>
 
     <ExecutiveDetailMenu items={[
