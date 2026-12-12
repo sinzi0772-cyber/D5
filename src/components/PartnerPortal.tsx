@@ -84,7 +84,7 @@ export function PartnerPortal({ userId, loginId, partnerId }: { userId: string; 
         <button type="button" onClick={() => auth && signOut(auth)}><LogOut size={16}/>로그아웃</button>
       </div>
     </header>
-    {loading ? <p role="status">업체 자료를 확인하는 중입니다.</p> : error ? <p className="partner-portal-error" role="alert">{error}</p> : null}
+    {loading ? <p role="status">업체 자료를 불러오는 중…</p> : error ? <p className="partner-portal-error" role="alert">{error}</p> : null}
     {model ? <>
       <p className="partner-portal-reference">
         <Info size={16} aria-hidden="true"/>

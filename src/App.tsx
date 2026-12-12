@@ -840,7 +840,7 @@ export default function App() {
     }
   }
   if (!isFirebaseConfigured && !isDemoMode) return <SetupRequired/>
-  if (!authReady) return <div className="loading-screen"><div className="brand-mark">D5</div><p>안전하게 연결하는 중...</p></div>
+  if (!authReady) return <div className="loading-screen"><div className="brand-mark">D5</div><p>불러오는 중…</p></div>
   if (pendingAdminSession) return <AdminResumeScreen
     accountError={authError}
     onResume={() => resumeAdminSession.current?.(pendingAdminSession)}
@@ -853,7 +853,7 @@ export default function App() {
   if (!currentUser) return <LoginScreen accountError={authError} onLoginStart={() => setAuthError('')}/>
   if (currentUser.mustChangePassword) return <PasswordChangeScreen key={currentUser.id} onComplete={userId => setCurrentUser(user => user?.id === userId && auth?.currentUser?.uid === userId ? { ...user, mustChangePassword: false } : user)}/>
   if (currentUser.role === 'partner') return currentUser.partnerId ? <PartnerPortal userId={currentUser.id} loginId={currentUser.loginId} partnerId={currentUser.partnerId}/> : <div className="loading-screen"><p>업체 연결 정보를 확인해 주세요.</p><button onClick={() => auth && signOut(auth)}>로그아웃</button></div>
-  if (!dataReady) return <div className="loading-screen"><div className="brand-mark">D5</div><p>안전하게 연결하는 중...</p></div>
+  if (!dataReady) return <div className="loading-screen"><div className="brand-mark">D5</div><p>불러오는 중…</p></div>
 
   return <div className="app-shell">
 
@@ -893,7 +893,7 @@ export default function App() {
               </div>
               <details className="access-log-details">
                 <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>사용자별 접속기록</strong><span>전체 {profileCount}명 · 기록 확인</span></summary>
-                <div className="access-log-scroll"><table className="access-log-table"><thead><tr><th>사용자</th><th>사번</th><th>직책</th><th>최초 접속</th><th>최근 접속</th><th scope="col" aria-sort={accessCountSort === 'asc' ? 'ascending' : accessCountSort === 'desc' ? 'descending' : 'none'}><button type="button" className={`sort-header ${accessCountSort ? 'active' : ''}`} aria-label={`접속 횟수 ${accessCountSort === 'desc' ? '오름차순' : '내림차순'} 정렬`} onClick={() => setAccessCountSort(current => current === 'desc' ? 'asc' : 'desc')}>접속 횟수<span aria-hidden="true">{accessCountSort === 'asc' ? '↑' : accessCountSort === 'desc' ? '↓' : '↕'}</span></button></th></tr></thead><tbody>{sortedAccessRows.map(row=><tr key={row.employeeNo}><td>{row.displayName}</td><td>{row.employeeNo}</td><td>{roleLabel(row.role)}</td><td>{formatDateTime(row.usage?.firstSeenAt)}</td><td>{formatDateTime(row.usage?.lastSeenAt)}</td><td>{row.usage?.visitCount||0}회</td></tr>)}</tbody></table>{accessRows.length===0&&<p className="access-log-empty">승인된 사용자 정보를 불러오는 중입니다.</p>}</div>
+                <div className="access-log-scroll"><table className="access-log-table"><thead><tr><th>사용자</th><th>사번</th><th>직책</th><th>최초 접속</th><th>최근 접속</th><th scope="col" aria-sort={accessCountSort === 'asc' ? 'ascending' : accessCountSort === 'desc' ? 'descending' : 'none'}><button type="button" className={`sort-header ${accessCountSort ? 'active' : ''}`} aria-label={`접속 횟수 ${accessCountSort === 'desc' ? '오름차순' : '내림차순'} 정렬`} onClick={() => setAccessCountSort(current => current === 'desc' ? 'asc' : 'desc')}>접속 횟수<span aria-hidden="true">{accessCountSort === 'asc' ? '↑' : accessCountSort === 'desc' ? '↓' : '↕'}</span></button></th></tr></thead><tbody>{sortedAccessRows.map(row=><tr key={row.employeeNo}><td>{row.displayName}</td><td>{row.employeeNo}</td><td>{roleLabel(row.role)}</td><td>{formatDateTime(row.usage?.firstSeenAt)}</td><td>{formatDateTime(row.usage?.lastSeenAt)}</td><td>{row.usage?.visitCount||0}회</td></tr>)}</tbody></table>{accessRows.length===0&&<p className="access-log-empty">사용자 정보를 불러오는 중…</p>}</div>
               </details>
               </section>
             </details>}

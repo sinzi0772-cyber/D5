@@ -256,7 +256,7 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
           <div id="raw-paste-input-panel" role="tabpanel" aria-labelledby={'raw-paste-tab-' + input.kind}>
             <div className="raw-paste-input-toolbar"><label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기</label><button type="button" className="btn secondary raw-paste-clipboard-button" disabled={isMutating || readingClipboard} onClick={() => void pasteFromClipboard()}><ClipboardPaste size={15}/>{readingClipboard ? '불러오는 중…' : '붙여넣기'}</button></div>
             <textarea ref={pasteInput} className="raw-paste-textarea" id="raw-paste-text" aria-label="엑셀 붙여넣기" aria-describedby="raw-paste-input-status" autoComplete="off" spellCheck={false} value={input.text} disabled={isMutating} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/>
-            <p className={'raw-paste-input-status' + (input.text.trim() ? ' received' : '')} id="raw-paste-input-status" role="status">{readingClipboard ? '클립보드 읽는 중…' : input.text.trim() ? '입력됨' : '붙여넣기 대기'}</p>
+            <p className={'raw-paste-input-status' + (input.text.trim() ? ' received' : '')} id="raw-paste-input-status" role="status">{readingClipboard ? '불러오는 중…' : input.text.trim() ? '입력됨' : '붙여넣기 대기'}</p>
           </div>
           {busy === 'preview' ? <p className="raw-paste-checking" role="status">검토 중…</p> : preview ? <SourceReview comparison={preview.sourceComparison} showAll={showAll} onToggle={() => setShowAll(value => !value)}/> : null}
           {preview?.applyMessage && !busy ? <p className="raw-paste-application-note">고객 반영은 별도 확인이 필요합니다.</p> : null}

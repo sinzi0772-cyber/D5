@@ -84,7 +84,7 @@ export function PartnerAccountsDialog({ onClose }: { onClose: () => void }) {
     <section ref={dialog} className="partner-accounts-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
       <header><h2 id={titleId}>업체 계정</h2><button ref={closeButton} type="button" aria-label="닫기" onClick={onClose}><X size={20}/></button></header>
       <div className="partner-accounts-body" aria-busy={load.status === 'loading'}>
-        {load.status === 'loading' ? <p role="status">업체 계정을 불러오는 중입니다.</p>
+        {load.status === 'loading' ? <p role="status">업체 계정을 불러오는 중…</p>
           : load.status === 'error' ? <p role="alert">업체 계정을 불러오지 못했습니다.</p>
           : load.accounts.length === 0 ? <p role="status">표시할 업체 계정이 없습니다.</p>
           : <table>
