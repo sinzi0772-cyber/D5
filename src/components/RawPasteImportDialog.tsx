@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ClipboardPaste, FileSpreadsheet, NotebookPen, Repeat2, Undo2, X } from 'lucide-react'
 import type { User } from 'firebase/auth'
 import type { DataPasteInput } from '../lib/dataPasteTypes'
 import type { SourceComparison } from '../lib/sourceComparison'
+import { parseExcelClipboard, readExcelClipboard } from '../lib/excelClipboard'
 import { applyRawPaste, checkRawPaste, previewRawPaste, undoRawPaste, type RawPasteApplied, type RawPasteLastImport, type RawPastePreview, type RawPasteUndone } from '../lib/rawPasteClient'
 import './RawPasteImportDialog.css'
 
@@ -38,7 +39,10 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   onApplied: (result: RawPasteApplied) => void
   onReverted: (result: RawPasteUndone) => void
 }) {
-  const [input, setInput] = useState<DataPasteInput>({ kind: 'lumpSum', period: '', text: '', scope: 'detected-month' })
+  const [input, setInput] = useState<DataPasteInput>(() => {
+    const source = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('source')
+    return { kind: source === 'subscription' || source === 'appointments' ? source : 'lumpSum', period: '', text: '', scope: 'detected-month' }
+  })
   const [preview, setPreview] = useState<RawPastePreview | null>(null)
   const [busy, setBusy] = useState<'preview' | 'apply' | 'undo' | null>(null)
   const [error, setError] = useState('')
@@ -49,6 +53,9 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const [historyNonce, setHistoryNonce] = useState(0)
   const [historyError, setHistoryError] = useState('')
   const [showAll, setShowAll] = useState(false)
+  const [readingClipboard, setReadingClipboard] = useState(false)
+  const clipboardReading = useRef(false)
+  const inputRevision = useRef(0)
   const dialog = useRef<HTMLElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const request = useRef<AbortController | null>(null)
@@ -61,13 +68,17 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const isMutating = busy !== null
   const confirmButton = useRef<HTMLButtonElement>(null)
   const pasteInput = useRef<HTMLTextAreaElement>(null)
+  const pasteWatch = useRef<number | undefined>(undefined)
+  const pasteDelivery = useRef(0)
+  const cancelPasteWatch = () => { window.clearTimeout(pasteWatch.current); pasteWatch.current = undefined }
 
   useEffect(() => {
     mounted.current = true
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    closeButton.current?.focus()
+    if (pasteInput.current) pasteInput.current.focus({ preventScroll: true })
+    else closeButton.current?.focus()
     const keyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault(); event.stopPropagation()
@@ -85,6 +96,7 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
     document.addEventListener('keydown', keyDown, true)
     return () => {
       mounted.current = false
+      window.clearTimeout(pasteWatch.current)
       request.current?.abort()
       document.body.style.overflow = overflow
       document.removeEventListener('keydown', keyDown, true)
@@ -113,6 +125,8 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
   const change = (next: Partial<DataPasteInput>) => {
     if (isApplying.current) return
     request.current?.abort()
+    cancelPasteWatch()
+    inputRevision.current++
     setInput(previous => ({ ...previous, ...next }))
     setPreview(null); setError(''); setShowAll(false)
   }
@@ -121,15 +135,58 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
     pasteInput.current?.focus({ preventScroll: true })
     pasteInput.current?.select()
   }
+  const acceptPaste = (text: string, insertAtSelection = false) => {
+    const target = pasteInput.current
+    const start = insertAtSelection && target ? target.selectionStart : 0
+    const end = insertAtSelection && target ? target.selectionEnd : target?.value.length ?? input.text.length
+    const previous = target?.value ?? input.text
+    const next = previous.slice(0, start) + text + previous.slice(end)
+    if (new TextEncoder().encode(next).length > 3_900_000) throw new Error('붙여넣은 자료가 너무 큽니다. 필요한 자료 열을 선택해 다시 복사해주세요.')
+    change({ text: next })
+    const revision = inputRevision.current
+    window.requestAnimationFrame(() => {
+      if (!mounted.current || inputRevision.current !== revision || !pasteInput.current) return
+      pasteInput.current.focus({ preventScroll: true })
+      pasteInput.current.setSelectionRange(start + text.length, start + text.length)
+    })
+  }
+  const handlePaste = (event: ClipboardEvent<HTMLElement>) => {
+    if (isApplying.current || !pasteInput.current) return
+    pasteDelivery.current++; cancelPasteWatch()
+    event.preventDefault(); event.stopPropagation()
+    try {
+      acceptPaste(parseExcelClipboard({ text: event.clipboardData.getData('text/plain'), html: event.clipboardData.getData('text/html') }), event.target === pasteInput.current)
+    } catch (caught) {
+      setErrorKind('preview'); setError(caught instanceof Error ? caught.message : '붙여넣을 자료를 읽지 못했습니다. 다시 복사해주세요.')
+    }
+  }
+  const pasteFromClipboard = async () => {
+    if (isApplying.current || clipboardReading.current) return
+    cancelPasteWatch()
+    clipboardReading.current = true; setReadingClipboard(true); setError('')
+    const revision = inputRevision.current
+    try {
+      const text = await readExcelClipboard()
+      if (mounted.current && !isApplying.current && inputRevision.current === revision && pasteInput.current) acceptPaste(text)
+    } catch (caught) {
+      if (mounted.current && inputRevision.current === revision) {
+        setErrorKind('preview'); setError(caught instanceof Error ? caught.message : '클립보드를 읽지 못했습니다. 다시 복사해주세요.')
+      }
+    } finally {
+      clipboardReading.current = false
+      if (mounted.current) setReadingClipboard(false)
+    }
+  }
   const selectKind = (index: number) => {
     const kind = sourceKinds[index].kind
     change({ kind })
     document.getElementById('raw-paste-tab-' + kind)?.focus()
   }
   const run = async (operation: 'apply' | 'undo') => {
-    if (isApplying.current) return
+    if (isApplying.current || clipboardReading.current) return
     if (operation === 'apply' && !input.text.trim()) return
     if (operation === 'undo' && (!lastImport?.canUndo || !undoConfirm)) return
+    cancelPasteWatch()
     isApplying.current = true
     setBusy(operation === 'apply' ? 'preview' : 'undo'); setError(''); setErrorKind(operation === 'apply' ? 'preview' : 'operation')
     const controller = new AbortController()
@@ -176,23 +233,30 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
 
   const modal = <div className="raw-paste-overlay">
     <button type="button" className="raw-paste-scrim" tabIndex={-1} aria-label="자료 업데이트 닫기" disabled={isMutating} onClick={onClose}/>
-    <section ref={dialog} className="raw-paste-dialog" role="dialog" aria-modal="true" aria-labelledby="raw-paste-title" tabIndex={-1} aria-busy={Boolean(busy)}>
+    <section ref={dialog} className="raw-paste-dialog" onPasteCapture={handlePaste} onKeyDownCapture={event => {
+      if ((!event.ctrlKey && !event.metaKey) || event.key.toLowerCase() !== 'v' || isApplying.current || clipboardReading.current || !pasteInput.current) return
+      cancelPasteWatch()
+      const revision = inputRevision.current, delivered = pasteDelivery.current
+      pasteWatch.current = window.setTimeout(() => {
+        pasteWatch.current = undefined
+        if (!mounted.current || isApplying.current || clipboardReading.current || !pasteInput.current || inputRevision.current !== revision || pasteDelivery.current !== delivered) return
+        setErrorKind('preview'); setError('브라우저에서 붙여넣기가 전달되지 않았습니다. 위의 붙여넣기 버튼을 눌러주세요.')
+      }, 1_200)
+    }} role="dialog" aria-modal="true" aria-labelledby="raw-paste-title" tabIndex={-1} aria-busy={Boolean(busy) || readingClipboard}>
       <header><div><ClipboardPaste size={20}/><h2 id="raw-paste-title">자료 업데이트</h2></div><button ref={closeButton} type="button" aria-label="닫기" disabled={isMutating} onClick={onClose}><X size={20}/></button></header>
       <div className="raw-paste-body">
         {undoConfirm && lastImport ? <section className="raw-paste-undo-confirm" aria-label="최근 저장 원복 확인"><Undo2 size={28}/><h3>최근 저장을 원복할까요?</h3><p><strong>{periodLabel(lastImport.period)} · {sourceKinds.find(source => source.kind === lastImport.kind)?.label}</strong></p><p>{lastImport.changedCount}건을 이번 저장 전 상태로 되돌립니다.</p><small>저장 후 수정되거나 연결된 고객이 있으면 원복을 중단합니다.</small></section> : result ? <div className="raw-paste-success" role="status"><Check size={26}/><h3>{result.mode === 'undone' ? result.repeat ? '이미 원복한 저장입니다.' : result.count + '건을 원복했습니다.' : result.repeat ? '이미 저장된 자료입니다.' : '저장했습니다.'}</h3>{result.mode === 'undone' ? <p>고객 목록과 업체 화면을 저장 전 기준으로 갱신했습니다.</p> : <SourceReview comparison={result.sourceComparison} showAll={showAll} onToggle={() => setShowAll(value => !value)}/>}<button type="button" className="btn secondary" onClick={() => { setResult(null); setShowAll(false) }}>다른 자료 저장</button></div> : <>
           <div className="raw-paste-source-tabs" role="tablist" aria-label="자료 종류">
-            {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={isMutating} onClick={() => { change({ kind }); focusPaste() }} onPaste={event => {
-              if (isApplying.current) return
-              const text = event.clipboardData.getData('text/plain')
-              if (text) { event.preventDefault(); change({ kind, text }); focusPaste() }
-            }} onKeyDown={event => {
+            {sourceKinds.map(({ kind, label, icon: Icon }, index) => <button key={kind} id={'raw-paste-tab-' + kind} type="button" role="tab" aria-selected={input.kind === kind} aria-controls="raw-paste-input-panel" tabIndex={input.kind === kind ? 0 : -1} disabled={isMutating} onClick={() => { change({ kind }); focusPaste() }} onKeyDown={event => {
               if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') { focusPaste(); return }
               const next = event.key === 'ArrowRight' ? (index + 1) % sourceKinds.length : event.key === 'ArrowLeft' ? (index + sourceKinds.length - 1) % sourceKinds.length : event.key === 'Home' ? 0 : event.key === 'End' ? sourceKinds.length - 1 : null
               if (next !== null) { event.preventDefault(); selectKind(next) }
             }}><Icon size={21}/><span>{label}</span></button>)}
           </div>
           <div id="raw-paste-input-panel" role="tabpanel" aria-labelledby={'raw-paste-tab-' + input.kind}>
-            <label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기<textarea ref={pasteInput} id="raw-paste-text" aria-label="엑셀 붙여넣기" autoComplete="off" spellCheck={false} value={input.text} disabled={isMutating} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/></label>
+            <div className="raw-paste-input-toolbar"><label className="raw-paste-text-label" htmlFor="raw-paste-text">엑셀 붙여넣기</label><button type="button" className="btn secondary raw-paste-clipboard-button" disabled={isMutating || readingClipboard} onClick={() => void pasteFromClipboard()}><ClipboardPaste size={15}/>{readingClipboard ? '불러오는 중…' : '붙여넣기'}</button></div>
+            <textarea ref={pasteInput} className="raw-paste-textarea" id="raw-paste-text" aria-label="엑셀 붙여넣기" aria-describedby="raw-paste-input-status" autoComplete="off" spellCheck={false} value={input.text} disabled={isMutating} onChange={event => change({ text: event.target.value })} placeholder="엑셀 내용을 여기에 붙여넣으세요 (Ctrl+V)" rows={7}/>
+            <p className={'raw-paste-input-status' + (input.text.trim() ? ' received' : '')} id="raw-paste-input-status" role="status">{readingClipboard ? '클립보드 읽는 중…' : input.text.trim() ? '입력됨' : '붙여넣기 대기'}</p>
           </div>
           {busy === 'preview' ? <p className="raw-paste-checking" role="status">검토 중…</p> : preview ? <SourceReview comparison={preview.sourceComparison} showAll={showAll} onToggle={() => setShowAll(value => !value)}/> : null}
           {preview?.applyMessage && !busy ? <p className="raw-paste-application-note">고객 반영은 별도 확인이 필요합니다.</p> : null}
@@ -204,9 +268,9 @@ export function RawPasteImportDialog({ user, assertSession, onClose, onApplied, 
       </div>
       <footer>
         <button type="button" className="btn secondary" disabled={isMutating} onClick={() => undoConfirm ? setUndoConfirm(false) : onClose()}>{undoConfirm ? '돌아가기' : '닫기'}</button>
-        {undoConfirm ? <button ref={confirmButton} type="button" className="btn raw-paste-undo-button" disabled={isMutating || !lastImport?.canUndo} onClick={() => void run('undo')}><Undo2 size={15}/>{busy === 'undo' ? '원복 중…' : '원복 확정'}</button> : <>
-          <button type="button" className="btn secondary" disabled={isMutating || !lastImport?.canUndo} title={lastImport?.canUndo ? '본인 계정의 최근 저장을 되돌립니다.' : '원복할 최근 저장이 없습니다.'} onClick={() => { setError(''); setUndoConfirm(true) }}><Undo2 size={15}/>원복하기</button>
-          {!result ? <button type="button" className="btn primary" disabled={Boolean(busy) || !ready} onClick={() => void run('apply')}>{busy === 'apply' ? '저장 중…' : busy === 'preview' ? '검토 중…' : '저장하기'}</button> : null}
+        {undoConfirm ? <button ref={confirmButton} type="button" className="btn raw-paste-undo-button" disabled={isMutating || readingClipboard || !lastImport?.canUndo} onClick={() => void run('undo')}><Undo2 size={15}/>{busy === 'undo' ? '원복 중…' : '원복 확정'}</button> : <>
+          <button type="button" className="btn secondary" disabled={isMutating || readingClipboard || !lastImport?.canUndo} title={lastImport?.canUndo ? '본인 계정의 최근 저장을 되돌립니다.' : '원복할 최근 저장이 없습니다.'} onClick={() => { setError(''); setUndoConfirm(true) }}><Undo2 size={15}/>원복하기</button>
+          {!result ? <button type="button" className="btn primary" disabled={Boolean(busy) || readingClipboard || !ready} onClick={() => void run('apply')}>{busy === 'apply' ? '저장 중…' : busy === 'preview' ? '검토 중…' : '저장하기'}</button> : null}
         </>}
       </footer>
     </section>

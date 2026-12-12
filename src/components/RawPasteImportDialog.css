@@ -15,7 +15,7 @@
 .raw-paste-source-tabs>button:hover{border-color:#8fbbb0;background:#f7fbf9}
 .raw-paste-source-tabs>button[aria-selected=true]{border-color:#198778;background:#edf8f3;color:#126354;box-shadow:inset 0 0 0 1px #198778}
 .raw-paste-text-label{display:grid;gap:9px;font-size:12px;font-weight:600}
-.raw-paste-text-label textarea{resize:vertical;width:100%;min-height:165px;max-height:280px;border:1px solid #d6e2de;border-radius:9px;background:#f9fbfa;padding:14px;color:#334e47;font-family:inherit;font-size:12px;line-height:1.6;box-sizing:border-box;white-space:pre;overflow:auto}
+.raw-paste-text-label textarea,.raw-paste-textarea{resize:vertical;width:100%;min-height:165px;max-height:280px;border:1px solid #d6e2de;border-radius:9px;background:#f9fbfa;padding:14px;color:#334e47;font-family:inherit;font-size:12px;line-height:1.6;box-sizing:border-box;white-space:pre;overflow:auto}
 .raw-paste-input-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px;color:#71867e;font-size:11px;line-height:1.6}
 .raw-paste-input-footer small{font-size:11px;white-space:nowrap}
 .raw-paste-preview{margin-top:22px;border-top:1px solid #e7eeeb;padding-top:16px}
@@ -56,3 +56,5 @@
 .raw-paste-saved{border-color:#d5e7dd;background:#f3faf6;color:#277454}.raw-paste-saved li{border-color:#deece4}
 
 .raw-paste-reference{margin:0 0 12px;color:#64776e;font-size:12px;line-height:1.6;overflow-wrap:anywhere}.raw-paste-row-number{display:block;margin-top:6px;color:#73857b;font-size:11px;line-height:1.5}.raw-paste-application-note{font-size:12px;color:#7a7462}.raw-paste-success>.raw-paste-review{text-align:left;margin:20px 0 24px}.raw-paste-success .raw-paste-reference{margin-bottom:12px}.raw-paste-differences td{vertical-align:top;overflow-wrap:anywhere}.raw-paste-change-detail b{font-weight:600;color:#405e51}
+
+.raw-paste-input-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.raw-paste-dialog .raw-paste-clipboard-button{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;font-size:12px}.raw-paste-input-status{margin:8px 0 0;font-size:12px;color:#7b8982;line-height:1.5}.raw-paste-input-status.received{color:#187d58;font-weight:700}

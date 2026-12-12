@@ -2,6 +2,7 @@ export const NOVEMBER_D5_APPOINTMENTS_THROUGH = '2026-11-30'
 
 // Dates describe recorded work in Asia/Seoul; they do not promise deployment times.
 export const UPDATE_HISTORY: readonly { date: string; summary: string }[] = [
+  { date: '2026-12-12', summary: '직접 누르는 붙여넣기 버튼과 입력됨 표시를 추가하고 엑셀 표 형식 붙여넣기를 지원합니다.' },
   { date: '2026-12-02', summary: '자료 종류를 선택하면 붙여넣기 입력칸으로 바로 이동해 Ctrl+V로 엑셀 자료를 입력할 수 있도록 개선했습니다.' },
   { date: '2026-12-02', summary: '자료 대조는 업로드한 원본 엑셀과 붙여넣은 행의 차이만 표시하고 고객 묶음·반영 검수는 제외합니다.' },
   { date: '2026-12-02', summary: '붙여넣기는 저장하기를 누르면 검토 후 반영하며, 전산 갱신과 확인이 필요한 내용을 구분해 표시합니다.' },
