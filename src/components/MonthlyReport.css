@@ -1,0 +1,107 @@
+.monthly-report { --report-accent: #9d123f; --report-ink: #23323b; --report-muted: #63727c; box-sizing: border-box; min-width: 0; padding: 24px; border-top: 5px solid var(--report-accent); background: #fff; color: var(--report-ink); font-variant-numeric: tabular-nums; }
+.monthly-report *, .monthly-report *::before, .monthly-report *::after { box-sizing: border-box; }
+.monthly-report-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 20px; }
+.monthly-report-brand { display: block; color: var(--report-accent); font-size: 11px; font-weight: 800; letter-spacing: 1.3px; }
+.monthly-report h3 { margin: 6px 0 5px; font-size: clamp(22px, 2.7vw, 30px); line-height: 1.2; letter-spacing: -1.1px; color: var(--report-ink); }
+.monthly-report-header p { margin: 0; color: var(--report-muted); font-size: 11px; line-height: 1.5; }
+.monthly-report-period { display: flex; flex-direction: column; align-items: flex-end; gap: 9px; text-align: right; }
+.monthly-report-period strong { font-size: 21px; line-height: 1.25; white-space: nowrap; }
+.monthly-report-period span { color: var(--report-muted); font-size: 11px; line-height: 1.5; }
+.monthly-report-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.monthly-report-kpi { min-width: 0; padding: 14px 15px 12px; background: #f3f5f7; border-radius: 8px; }
+.monthly-report-kpi-accent { background: #f8eef2; }
+.monthly-report .monthly-report-kpi h4 { display: flex; justify-content: space-between; align-items: baseline; gap: 5px; margin: 0 0 5px; color: #52616b; font-size: 12px; font-weight: 700; line-height: 1.5; }
+.monthly-report-kpi h4 small { font-size: 9px; font-weight: 400; white-space: nowrap; }
+.monthly-report-kpi > strong { display: block; font-size: clamp(22px, 2.8vw, 32px); font-weight: 800; line-height: 1.2; letter-spacing: -1px; overflow-wrap: anywhere; }
+.monthly-report-kpi-accent > strong { color: var(--report-accent); }
+.monthly-report-kpi > strong > small { margin-left: 2px; font-size: .63em; letter-spacing: -.3px; }
+.monthly-report-kpi p { margin: 6px 0 0; font-size: 10px; line-height: 1.5; }
+.monthly-report [data-tone="up"] { color: #24716a; }
+.monthly-report [data-tone="down"] { color: var(--report-accent); }
+.monthly-report [data-tone="neutral"] { color: var(--report-muted); }
+.monthly-report-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 25px; }
+.monthly-report-column { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.monthly-report-column + .monthly-report-column { padding-left: 25px; border-left: 1px solid #e4e8eb; }
+.monthly-report-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+.monthly-report .monthly-report-section-heading h4, .monthly-report .monthly-report-target h4 { margin: 0; font-size: 16px; line-height: 1.35; letter-spacing: -.4px; color: var(--report-ink); }
+.monthly-report-section-heading > span { color: var(--report-muted); font-size: 10px; text-align: right; }
+.monthly-report .monthly-report-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 12px; line-height: 1.4; }
+.monthly-report .monthly-report-table th, .monthly-report .monthly-report-table td { width: auto; height: auto; padding: 7px 5px; font-size: inherit; color: inherit; background: transparent; border-bottom: 1px solid #e1e6e9; text-align: right; vertical-align: middle; overflow-wrap: anywhere; }
+.monthly-report .monthly-report-table th:first-child { width: 31%; text-align: left; }
+.monthly-report .monthly-report-table thead th { background: #f3f5f7; color: #60717d; font-size: 10px; font-weight: 500; }
+.monthly-report .monthly-report-table tbody th { font-weight: 400; }
+.monthly-report .monthly-report-channels th:first-child { width: 34%; }
+.monthly-report-emphasis, .monthly-report .monthly-report-table tfoot { font-weight: 800; }
+.monthly-report .monthly-report-outcomes { font-size: 11px; }
+.monthly-report .monthly-report-outcomes th:first-child { width: 24%; }
+.monthly-report .monthly-report-outcomes th:last-child { width: 21%; }
+.monthly-report-small-note { margin: 7px 0 0; color: var(--report-muted); font-size: 10px; line-height: 1.5; }
+.monthly-report-chart { margin-top: auto; min-width: 0; }
+.monthly-report-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.monthly-report-chart svg text { fill: #6e7d86; font-size: 11px; }
+.monthly-report-chart-grid { stroke: #dce3e7; stroke-width: 1; }
+.monthly-report-line-current, .monthly-report-line-previous { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
+.monthly-report-line-current { stroke: var(--report-accent); }
+.monthly-report-line-previous { stroke: #7c8b96; stroke-dasharray: 5 5; stroke-width: 2; }
+.monthly-report-dot-current { fill: var(--report-accent); }
+.monthly-report-dot-previous { fill: #7c8b96; }
+.monthly-report-legend { display: flex; gap: 16px; color: var(--report-muted); font-size: 11px; white-space: nowrap; }
+.monthly-report-legend span::before { content: ''; display: inline-block; width: 18px; margin-right: 5px; border-top: 3px solid var(--report-accent); vertical-align: middle; }
+.monthly-report-legend span[data-series="previous"]::before { border-top: 2px dashed #7c8b96; }
+.monthly-report-target { margin-top: auto; padding: 8px 0 12px; }
+.monthly-report-target > strong { display: block; margin: 10px 0 5px; font-size: 26px; line-height: 1.2; color: var(--report-accent); letter-spacing: -.8px; }
+.monthly-report-target > p { margin: 7px 0 0; font-size: 12px; line-height: 1.5; }
+.monthly-report-target > span { display: block; margin-top: 8px; color: var(--report-muted); font-size: 10px; }
+.monthly-report-priority { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 22px; padding: 13px 16px; background: #263b45; border-radius: 7px; color: #fff; }
+.monthly-report-priority > div:first-child { display: flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 13px; }
+.monthly-report-priority > div:first-child > span { color: #d0dfe3; font-size: 11px; }
+.monthly-report-priority-actions { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.monthly-report-priority-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid #667a83; border-radius: 5px; background: transparent; color: #f5fafb; font: inherit; font-size: 11px; cursor: pointer; line-height: 1.3; }
+.monthly-report-priority-actions button:hover, .monthly-report-priority-actions button[aria-pressed="true"] { background: #425c68; border-color: #a9bcc4; }
+.monthly-report-priority-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.monthly-report-secondary-body { display: grid; gap: 14px; padding: 14px; }
+@media (min-width: 1000px) { .staff-dashboard .exec-month-detail-body { padding: 12px; } }
+@media (max-width: 900px) { .monthly-report { padding: 20px; } .monthly-report-kpis { gap: 8px; } .monthly-report-kpi { padding: 12px 10px; } .monthly-report-columns { gap: 18px; } .monthly-report-column + .monthly-report-column { padding-left: 18px; } .monthly-report-kpi h4 small { display: none; } }
+@media (max-width: 650px) {
+  .monthly-report { padding: 16px 12px; }
+  .monthly-report-header { gap: 10px; margin-bottom: 15px; }
+  .monthly-report h3 { font-size: 22px; }
+  .monthly-report-brand { font-size: 9px; letter-spacing: .7px; }
+  .monthly-report-period strong { font-size: 15px; }
+  .monthly-report-period span { max-width: 100px; font-size: 10px; }
+  .monthly-report-header p { max-width: 175px; font-size: 10px; }
+  .monthly-report-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .monthly-report-kpi { padding: 12px; }
+  .monthly-report-kpi > strong { font-size: 26px; }
+  .monthly-report-kpi p { font-size: 9px; }
+  .monthly-report-columns { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .monthly-report-column { gap: 18px; }
+  .monthly-report-column + .monthly-report-column { border-left: 0; border-top: 1px solid #e1e6e9; padding: 20px 0 0; }
+  .monthly-report .monthly-report-section-heading h4, .monthly-report .monthly-report-target h4 { font-size: 15px; }
+  .monthly-report .monthly-report-table { font-size: 11px; }
+  .monthly-report .monthly-report-table th, .monthly-report .monthly-report-table td { padding: 8px 3px; }
+  .monthly-report .monthly-report-table thead th { font-size: 9px; }
+  .monthly-report .monthly-report-outcomes { font-size: 10px; }
+  .monthly-report-target { padding-bottom: 0; }
+  .monthly-report-priority { flex-direction: column; align-items: flex-start; gap: 12px; padding: 13px 12px; margin-top: 20px; }
+  .monthly-report-priority-actions { width: 100%; justify-content: flex-start; gap: 6px; }
+  .monthly-report-priority-actions button { min-height: 36px; font-size: 10px; padding: 7px; }
+}
+@media print {
+  .monthly-report { padding: 18px; break-inside: avoid; border-top-width: 4px; }
+  .monthly-report h3 { font-size: 24px; }
+  .monthly-report-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .monthly-report-kpi > strong { font-size: 25px; }
+  .monthly-report-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+  .monthly-report-column + .monthly-report-column { border-top: 0; border-left: 1px solid #e1e6e9; padding: 0 0 0 20px; }
+  .monthly-report-priority-actions { display: none; }
+  .monthly-report-secondary:not([open]) > .monthly-report-secondary-body { display: none !important; }
+  .monthly-report-secondary:not([open]) { display: none; }
+  .monthly-report * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+.monthly-report .monthly-report-table tbody tr { cursor: default; transition: none; }
+.monthly-report .monthly-report-table tbody tr:hover { background: transparent; }
+.monthly-report .monthly-report-table [data-tone="up"] { color: #24716a; }
+.monthly-report .monthly-report-table [data-tone="down"] { color: var(--report-accent); }
+.monthly-report .monthly-report-table [data-tone="neutral"] { color: var(--report-muted); }

@@ -5,6 +5,8 @@ import { customerDisplayLabel, customerStatusLabel } from '../lib/customerDispla
 import type { Lead } from '../types'
 import { latestManagementMemoDateFor } from '../lib/memoHistory'
 import { MonthlyCommissionPanel } from './MonthlyCommissionPanel'
+import { MonthlyReport } from './MonthlyReport'
+import { buildMonthlyReport } from '../lib/monthlyReport'
 import './ExecutiveDashboard.css'
 
 type SortColumn = 'name' | 'cases' | 'expectedCommission' | 'active' | 'completed' | 'closed' | 'canceled' | 'sales' | 'salesProgress' | 'managementRecords'
@@ -33,9 +35,10 @@ const queueInfo: Record<Queue, { title: string }> = {
 export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, onSelectManager, children }: { leads: Lead[]; partnerLabel: string; month: string; onSelectLead: (lead: Lead) => void; onSelectManager: (name: string) => void; children?: React.ReactNode }) {
   const today = koreanToday()
   const [queue, setQueue] = useState<Queue | null>(null)
-  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('report') === 'monthly')
   const selectedPartner = partnerLabel === '전체 제휴업체' ? undefined : partnerLabel
   const metrics = useMemo(() => buildExecutiveMetrics(leads, month, today, selectedPartner), [leads, month, today, selectedPartner])
+  const report = useMemo(() => buildMonthlyReport(leads, month, today, selectedPartner), [leads, month, today, selectedPartner])
   const cohort = useMemo(() => getExecutiveMonthCaseLeads(leads, month, selectedPartner), [leads, month, selectedPartner])
   const { current, previous, actions } = metrics
   const queueRows = queue === 'canceled' ? cohort.filter(lead => lead.status === '취소')
@@ -79,19 +82,16 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
     <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>월별 상세 보기</strong></summary>
     <div className="exec-month-detail-body">
 
-    <div className="exec-section-head"><div><h3>확인할 고객</h3></div><span>{uniqueActionCustomers ? `${uniqueActionCustomers}명 확인 필요` : '확인 필요 고객 없음'}</span></div>
-    <div className="exec-actions">
-      <ActionCard label="담당자 미배정" value={actions.unassigned.length} action="unassigned" selected={queue} onSelect={setQueue} color="amber"/>
-      <ActionCard label="방문일 경과 · 미처리" value={actions.overdue.length} action="overdue" selected={queue} onSelect={setQueue} color="rose"/>
-      <ActionCard label="7일 이상 관리 공백" value={actions.stale.length} action="stale" selected={queue} onSelect={setQueue} color="teal"/>
-    </div>
-
+    <MonthlyReport report={report} partnerLabel={partnerLabel} actions={{ unassigned: actions.unassigned.length, overdue: actions.overdue.length, stale: actions.stale.length, unique: uniqueActionCustomers }} selectedQueue={queue} onSelectQueue={setQueue}/>
 
     {queue ? <section className="exec-drilldown" aria-label={queueInfo[queue].title}>
       <header><div><h4>{queueInfo[queue].title} <span>{queueRows.length}명</span></h4></div><button type="button" onClick={() => setQueue(null)} aria-label="확인 고객 목록 닫기"><X size={18}/></button></header>
       {queueRows.length ? <div className="exec-drill-scroll"><table><thead><tr><th>고객</th><th>제휴업체</th><th>담당자</th><th>방문 예정일</th><th>최근 관리메모</th></tr></thead><tbody>{queueRows.map(lead => <tr key={lead.id}><td><button type="button" className="exec-customer-link" onClick={() => onSelectLead(lead)}>{customerDisplayLabel(lead)}<ArrowUpRight size={14} aria-hidden="true"/></button></td><td>{lead.partnerName || '미입력'}</td><td>{lead.manager || '미배정'}</td><td>{lead.visitScheduledDate?.replaceAll('-', '.') || '미정'}</td><td>{latestMemoDate(lead)?.replaceAll('-', '.') || '기록 없음'}</td></tr>)}</tbody></table></div> : <p className="exec-empty">해당하는 고객이 없습니다.</p>}
     </section> : null}
 
+    <details className="exec-details monthly-report-secondary">
+    <summary><i className="details-toggle-mark" aria-hidden="true"/><strong>업체·담당자 상세</strong></summary>
+    <div className="monthly-report-secondary-body">
     <div className="exec-highlights">
       <section className="exec-highlight exec-highlight-referral" aria-label="접수 많은 업체 TOP 3"><header><div><h3>접수 많은 업체</h3></div><span>TOP 3</span></header><Ranking rows={topReferralPartners} kind="referral"/></section>
       <section className="exec-highlight"><header><div><h3>업체 판매</h3></div><span>TOP 3</span></header><Ranking rows={sortedPartners.slice(0, 3)} kind="partner"/></section>
@@ -103,6 +103,8 @@ export function ExecutiveDashboard({ leads, partnerLabel, month, onSelectLead, o
     <PerformanceTable title="담당자별 상세 성과" rows={sortedManagers} month={month} kind="manager" onSelectManager={onSelectManager}/>
 
     {children}
+    </div>
+    </details>
     </div>
     </details>
   </section>
@@ -119,9 +121,6 @@ function countChange(current: number, previous: number, unit: string) {
 }
 function Kpi({ label, value, unit, icon, change, note, sales = false }: { label: string; value: string; unit: string; icon: React.ReactNode; change: { text: string; tone: 'up' | 'down' | 'neutral' }; note?: string; sales?: boolean }) {
   return <article className={`exec-kpi${sales ? ' exec-kpi-sales' : ''}`}><div className="exec-kpi-label"><span>{label}</span><i className="exec-kpi-icon" aria-hidden="true">{icon}</i></div><div className="exec-kpi-value"><strong>{value}<small>{unit}</small></strong></div><span className="exec-change" data-tone={change.tone}>{change.text}</span>{note ? <p className="exec-kpi-note">{note}</p> : null}</article>
-}
-function ActionCard({ label, value, action, selected, onSelect, color }: { label: string; value: number; action: Queue; selected: Queue | null; onSelect: (action: Queue | null) => void; color: string }) {
-  return <button type="button" className="exec-action" data-tone={color} aria-pressed={selected === action} onClick={() => onSelect(selected === action ? null : action)}><span className="exec-action-label"><Clock3 size={16}/>{label}</span><strong className="exec-action-count">{value}<small>명</small></strong><ArrowUpRight className="exec-action-arrow" size={19}/></button>
 }
 function ManagerLink({ name, onSelect }: { name: string; onSelect: (name: string) => void }) {
   return <button type="button" className="exec-manager-link" aria-label={`${name} 담당 고객 보기`} title="선택한 접수월의 담당 고객 보기" onClick={() => onSelect(name)}><span>{name}</span><ArrowUpRight size={14} aria-hidden="true"/></button>
