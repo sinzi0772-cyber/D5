@@ -60,7 +60,7 @@ assert.equal(metrics.managers.find(item => item.name === 'A')?.assigned, 5)
 assert.equal(metrics.current.managementRecords, 3)
 assert.equal(getExecutiveMonthLeads(rows, '2026-08').length, 2)
 assert.deepEqual(getExecutiveMonths(rows), ['2026-09', '2026-08'])
-assert.equal(getDefaultExecutiveMonth(rows, '2026-10-03'), '2026-09')
+assert.equal(getDefaultExecutiveMonth(rows, '2026-10-03'), '2026-10', 'Current calendar month remains selected even when the newest source month is earlier')
 assert.equal(getDefaultExecutiveMonth([], '2026-10-03'), '2026-10')
 assert.equal(buildExecutiveMetrics([], '2026-01', '2026-10-03').previousMonth, '2025-12')
 assert.equal(buildExecutiveMetrics([], '2026-10', '2026-10-03').current.conversionRate, 0)
@@ -538,3 +538,9 @@ assert.deepEqual(controlActions.stale.map(row => row.id), ['pending-visit', 'mis
 assert.deepEqual(controlActions.unassigned, [])
 
 console.log('Executive metrics: cohort, selected-basis-only categories, scoped drilldowns/actions/managers, combined total-sales display, lump-sum/subscription confirmed and pending bases, and commission passed.')
+
+// The staff default follows the calendar, never the newest or a future source cohort.
+assert.equal(getDefaultExecutiveMonth(rows, '2026-12-13'), '2026-12')
+assert.equal(getDefaultExecutiveMonth([], '2026-12-13'), '2026-12')
+assert.equal(getDefaultExecutiveMonth([...rows, lead('future-default', { registeredAt: '2027-02-01' })], '2026-12-13'), '2026-12')
+assert.equal(getDefaultExecutiveMonth(rows, '2027-01-01'), '2027-01')

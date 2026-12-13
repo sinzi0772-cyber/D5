@@ -204,9 +204,9 @@ const roleLabel = (role: string) => ({ admin: '관리자', store_manager: '지�
 const statusTone: Record<LeadStatus, string> = { 관리중: 'indigo', 구매완료: 'green', '상담 마감': 'violet', 취소: 'gray' }
 const normalizeStatus = (value: string): LeadStatus => value === '구매완료' || value === '계약완료' ? '구매완료' : value === '상담마감' || value === '상담 마감' || value === '마감' ? '상담 마감' : value === '취소' || value === '종결' ? '취소' : '관리중'
 
-const today = new Date().toISOString().slice(0, 10)
+const koreanToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const blankLead = (): Lead => ({
-  id: crypto.randomUUID(), registeredAt: today, customerName: '', phoneLast4: '', gender: '미입력',
+  id: crypto.randomUUID(), registeredAt: koreanToday(), customerName: '', phoneLast4: '', gender: '미입력',
   partnerName: '', status: '관리중', visitState: '미정', purchaseType: '미선택', manager: '', updatedAt: new Date().toISOString(),
 })
 const maskName = maskCustomerName
@@ -254,6 +254,7 @@ type ReferralReadiness = { sessionKey: string; serverConfirmed: boolean }
 const subscriptionReviewPartners = SUBSCRIPTION_REVIEW_PARTNERS
 
 export default function App() {
+  const today = koreanToday()
   const [leads, setLeads] = useState<Lead[]>([])
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'전체' | LeadStatus>('전체')
@@ -612,7 +613,7 @@ export default function App() {
   const partners = useMemo(() => [...new Set(leads.map(l => canonicalPartnerName(l.partnerName)))].filter(Boolean), [leads])
   const previewPartners = useMemo(() => [...new Set(partners.map(canonicalPartnerName))].sort((a, b) => a.localeCompare(b, 'ko')), [partners])
   const intakeMonth = chosenIntakeMonth || getDefaultExecutiveMonth(leads, today)
-  const intakeMonths = useMemo(() => [...new Set([today.slice(0, 7), intakeMonth, ...getExecutiveMonths(leads)])].sort().reverse(), [leads, intakeMonth])
+  const intakeMonths = useMemo(() => [...new Set([today.slice(0, 7), intakeMonth, ...getExecutiveMonths(leads)])].sort().reverse(), [leads, intakeMonth, today])
   const intakeLeads = useMemo(() => getExecutiveMonthLeads(leads, intakeMonth), [leads, intakeMonth])
   const partnerPreviewAvailable = canPreviewPartner(currentUser?.role)
   const isPartnerPreview = partnerPreviewAvailable && workspaceView === 'partner'
@@ -1245,7 +1246,7 @@ function MemoModal({lead,manager,entries,onChange,onClose}:{lead:Lead,manager:st
   const save=()=>{
     if(!draft.trim())return
     const next=editingId==='new'
-      ? [...entries,{id:crypto.randomUUID(),date:today,manager:manager||'미배정',content:draft.trim()}]
+      ? [...entries,{id:crypto.randomUUID(),date:koreanToday(),manager:manager||'미배정',content:draft.trim()}]
       : entries.map(entry=>entry.id===editingId?{...entry,content:draft.trim()}:entry)
     onChange(next);setEditingId(null);setDraft('')
   }

@@ -91,7 +91,8 @@ const summarizeCases = (cases: readonly ScopedCase[]): ExecutivePeriodSummary =>
 }
 /** Group resolution always precedes date, company or manager filtering. */
 export const getExecutiveMonths = (leads: readonly Lead[]): string[] => [...new Set(groupCases(leads).map(item => dateOnly(item.registeredAt)).filter(Boolean).map(date => date.slice(0, 7)))].sort().reverse()
-export const getDefaultExecutiveMonth = (leads: readonly Lead[], today: string): string => getExecutiveMonths(leads)[0] || dateOnly(today).slice(0, 7)
+/** Open on the actual calendar month, even when it has no registered customers yet. */
+export const getDefaultExecutiveMonth = (leads: readonly Lead[], today: string): string => dateOnly(today).slice(0, 7) || getExecutiveMonths(leads)[0] || ''
 /** Source members remain available to the editor; never use this subset to elect a new basis. */
 export const getExecutiveMonthLeads = (leads: readonly Lead[], month: string, partnerName?: string): Lead[] => casesForMonth(casesForPartner(groupCases(leads), partnerName), month).flatMap(item => item.visibleMembers)
 /** Operational drilldown uses one original document per customer, not one per RAW row. */
